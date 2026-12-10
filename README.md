@@ -441,7 +441,7 @@ flowchart TB
   package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a8("$/.github/actions/ci-artifacts-upload")
   package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.1.0")
   package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a2("actions/checkout@v7.0.1")
-  package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a10("marocchino/sticky-pull-request-comment@v3.0.5")
+  package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.0")
   package_release_management_helm_exec["helm-exec.yaml"] --> package_release_management_a7("$/.github/actions/ci-artifacts-download")
   package_release_management_helm_exec["helm-exec.yaml"] --> package_release_management_a8("$/.github/actions/ci-artifacts-upload")
   package_release_management_helm_exec["helm-exec.yaml"] --> package_release_management_a11("WyriHaximus/github-action-helm3@v4.0.2")
@@ -456,7 +456,7 @@ flowchart TB
   package_release_management_supported_threading_matrix["supported-threading-matrix.yaml"] --> package_release_management_a17("actions/github-script@v9.0.0")
   package_release_management_terraform_diff["terraform-diff.yaml"] --> package_release_management_a2("actions/checkout@v7.0.1")
   package_release_management_terraform_diff["terraform-diff.yaml"] --> package_release_management_a17("actions/github-script@v9.0.0")
-  package_release_management_terraform_diff["terraform-diff.yaml"] --> package_release_management_a10("marocchino/sticky-pull-request-comment@v3.0.5")
+  package_release_management_terraform_diff["terraform-diff.yaml"] --> package_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.0")
   package_release_management_diff["diff.yaml"] --> package_release_management_composer_diff["composer-diff.yaml"]
   package_release_management_diff["diff.yaml"] --> package_release_management_helm_diff["helm-diff.yaml"]
   package_release_management_diff["diff.yaml"] --> package_release_management_terraform_diff["terraform-diff.yaml"]
@@ -472,7 +472,7 @@ flowchart TB
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27 stroke:#2563eb,stroke-width:2px
   click package_release_management_a0 "https://github.com/WyriHaximus/github-action-composer.lock-diff/releases/tag/v3.0.0" _blank
   click package_release_management_a1 "https://github.com/WyriHaximus/github-action-jwage-changelog-generator/releases/tag/v1.4.0" _blank
-  click package_release_management_a10 "https://github.com/marocchino/sticky-pull-request-comment/releases/tag/v3.0.5" _blank
+  click package_release_management_a10 "https://github.com/marocchino/sticky-pull-request-comment/releases/tag/v4.0.0" _blank
   click package_release_management_a11 "https://github.com/WyriHaximus/github-action-helm3/releases/tag/v4.0.2" _blank
   click package_release_management_a12 "https://github.com/WyriHaximus/github-action-composer-php-versions-in-range/releases/tag/v2.2.0" _blank
   click package_release_management_a13 "https://github.com/WyriHaximus/github-action-next-semvers/releases/tag/v1.2.1" _blank
@@ -725,7 +725,7 @@ flowchart TB
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a7("$/.github/actions/ci-artifacts-upload")
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.1.0")
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
-  project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a10("marocchino/sticky-pull-request-comment@v3.0.5")
+  project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.0")
   project_release_management_helm_exec["helm-exec.yaml"] --> project_release_management_a8("$/.github/actions/ci-artifacts-download")
   project_release_management_helm_exec["helm-exec.yaml"] --> project_release_management_a7("$/.github/actions/ci-artifacts-upload")
   project_release_management_helm_exec["helm-exec.yaml"] --> project_release_management_a11("WyriHaximus/github-action-helm3@v4.0.2")
@@ -753,7 +753,7 @@ flowchart TB
   project_release_management_terraform_apply["terraform-apply.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
   project_release_management_terraform_diff["terraform-diff.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
   project_release_management_terraform_diff["terraform-diff.yaml"] --> project_release_management_a25("actions/github-script@v9.0.0")
-  project_release_management_terraform_diff["terraform-diff.yaml"] --> project_release_management_a10("marocchino/sticky-pull-request-comment@v3.0.5")
+  project_release_management_terraform_diff["terraform-diff.yaml"] --> project_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.0")
   project_release_management_diff["diff.yaml"] --> project_release_management_composer_diff["composer-diff.yaml"]
   project_release_management_diff["diff.yaml"] --> project_release_management_helm_diff["helm-diff.yaml"]
   project_release_management_diff["diff.yaml"] --> project_release_management_terraform_diff["terraform-diff.yaml"]
@@ -783,7 +783,7 @@ flowchart TB
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42 stroke:#2563eb,stroke-width:2px
   click project_release_management_a0 "https://github.com/WyriHaximus/github-action-composer.lock-diff/releases/tag/v3.0.0" _blank
   click project_release_management_a1 "https://github.com/WyriHaximus/github-action-jwage-changelog-generator/releases/tag/v1.4.0" _blank
-  click project_release_management_a10 "https://github.com/marocchino/sticky-pull-request-comment/releases/tag/v3.0.5" _blank
+  click project_release_management_a10 "https://github.com/marocchino/sticky-pull-request-comment/releases/tag/v4.0.0" _blank
   click project_release_management_a11 "https://github.com/WyriHaximus/github-action-helm3/releases/tag/v4.0.2" _blank
   click project_release_management_a12 "https://github.com/docker/login-action/releases/tag/v4.8.0" _blank
   click project_release_management_a13 "https://github.com/docker/setup-buildx-action/releases/tag/v4.4.1" _blank
