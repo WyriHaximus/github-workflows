@@ -37,7 +37,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets[inputs.ociPushSecretSecret] }}
       - name: Wait for OCI build from CI workflow to complete
-        uses: int128/wait-for-docker-image-action@5942755f3c4d97cd603c3ec9d103081ae0f0d695 # v1.32.0
+        uses: int128/wait-for-docker-image-action@4df2189e7d4e671d2d08ecaf82f696deea6989fa # v1.33.0
         with:
           tags: ${{ steps.lowercase.outputs.from }}
           timeout-seconds: 10800
