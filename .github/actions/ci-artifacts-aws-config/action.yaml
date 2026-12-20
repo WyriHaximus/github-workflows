@@ -27,7 +27,11 @@ runs:
     - name: Set up AWS CLI credentials
       if: inputs.awsEndpointUrl != ''
       shell: bash
+      env:
+        CI_ARTIFACTS_REGION: ${{ inputs.awsRegion }}
+        CI_ARTIFACTS_ACCESS_KEY_ID: ${{ inputs.awsAccessKeyId }}
+        CI_ARTIFACTS_SECRET_ACCESS_KEY: ${{ inputs.awsSecretAccessKey }}
       run: |
-        aws configure set default.region "${{ inputs.awsRegion }}"
-        aws configure set aws_access_key_id "${{ inputs.awsAccessKeyId }}"
-        aws configure set aws_secret_access_key "${{ inputs.awsSecretAccessKey }}"
+        aws configure set default.region "${CI_ARTIFACTS_REGION}"
+        aws configure set aws_access_key_id "${CI_ARTIFACTS_ACCESS_KEY_ID}"
+        aws configure set aws_secret_access_key "${CI_ARTIFACTS_SECRET_ACCESS_KEY}"

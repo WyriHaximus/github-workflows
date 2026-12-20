@@ -29,6 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout: |
             ${{ inputs.workingDirectory }}composer.json
             ${{ inputs.workingDirectory }}composer.lock
@@ -40,6 +41,7 @@ jobs:
     name: Supported Threading Matrix
     needs:
       - supported-versions-matrix
+    permissions: {} # supported-threading-matrix.yaml never uses the GITHUB_TOKEN
     uses: $/.github/workflows/supported-threading-matrix.yaml
     with:
       extensions: ${{ needs.supported-versions-matrix.outputs.extensions }}
@@ -61,6 +63,8 @@ jobs:
         uses: dcarbone/install-jq-action@4fcb5062d7ce9bc4382d1a352d19ba3ba2c317c1 # v4.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Keeps the persisted credentials: `git fetch --tags origin` below needs them on private repositories
+          persist-credentials: true # zizmor: ignore[artipacked]
           fetch-tags: true
       - run: git config --global --add safe.directory $GITHUB_WORKSPACE # Do this ourself because `actions/checkout@v4 doesn't succeed in doing this
       - run: git fetch --tags origin
@@ -81,11 +85,11 @@ jobs:
         id: decidedversion
         run: |
           if [ "${PREVIOUS_TAG}" = "${FALLBACK_TAG}" ]; then
-            printf "::set-output name=version::%s" "${{ inputs.initialTag }}"
+            printf "::set-output name=version::%s" "${INITIAL_TAG}"
             exit 0
           fi
 
-          if [ "$(jq '.sender.id' -r ${GITHUB_EVENT_PATH})" = "${{ inputs.dependencyUpdaters }}" ]; then
+          if [ "$(jq '.sender.id' -r ${GITHUB_EVENT_PATH})" = "${DEPENDENCY_UPDATERS}" ]; then
             printf "::set-output name=version::%s" "${PATCH}"
             exit 0
           fi
@@ -99,6 +103,8 @@ jobs:
 
           printf "::set-output name=version::%s" "${MINOR}"
         env:
+          INITIAL_TAG: ${{ inputs.initialTag }}
+          DEPENDENCY_UPDATERS: ${{ inputs.dependencyUpdaters }}
           PREVIOUS_TAG: ${{ steps.previoustag.outputs.tag }}
           MAJOR: ${{ steps.semvers.outputs.major }}
           MINOR: ${{ steps.semvers.outputs.minor }}

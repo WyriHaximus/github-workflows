@@ -1,0 +1,39 @@
+name: Prepare zizmor
+description: Makes sure zizmor-action can install zizmor, and picks the zizmor configuration to use
+outputs:
+  config:
+    description: Path of the default configuration to pass to zizmor, empty when the repository has its own
+    value: ${{ steps.config.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - name: Check for pip
+      id: pip
+      shell: bash
+      run: |
+        if python3 -m pip --version > /dev/null 2>&1; then
+          echo "available=true" >> "${GITHUB_OUTPUT}"
+        fi
+    # zizmor-action downloads zizmor with pip, which python3 on the self-hosted runner image doesn't have
+    - name: Set up Python
+      if: steps.pip.outputs.available != 'true'
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.x"
+    - name: Pick zizmor configuration
+      id: config
+      shell: bash
+      run: |
+        # Checked in the order zizmor itself looks for them
+        for config in .github/zizmor.yml .github/zizmor.yaml zizmor.yml zizmor.yaml; do
+          if [ -f "${config}" ]; then
+            echo "Using this repository's ${config}"
+            exit 0
+          fi
+        done
+        # The project and GitHub Action entry points are called with `secrets: inherit`, so that is the one audit the
+        # default configuration turns off. A repository's own configuration replaces this one entirely.
+        printf 'rules:\n  secrets-inherit:\n    disable: true\n' > "${RUNNER_TEMP}/zizmor.yml"
+        echo "No zizmor configuration found in this repository, using the default one:"
+        cat "${RUNNER_TEMP}/zizmor.yml"
+        echo "path=${RUNNER_TEMP}/zizmor.yml" >> "${GITHUB_OUTPUT}"
