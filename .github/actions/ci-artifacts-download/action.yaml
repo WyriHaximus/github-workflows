@@ -75,13 +75,29 @@ runs:
         if [ -n "${{ inputs.awsEndpointUrl }}" ]; then
           endpoint_args=(--endpoint-url "${{ inputs.awsEndpointUrl }}")
         fi
+        prefix="${{ inputs.s3RunPrefix }}"
+        # Re-running failed jobs doesn't re-run the successful jobs that uploaded artifacts in an earlier attempt,
+        # so fall back to the most recent attempt of this run that has them.
+        current="${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/"
+        if [[ "$prefix" == "$current"* ]]; then
+          for (( attempt = GITHUB_RUN_ATTEMPT; attempt >= 1; attempt-- )); do
+            candidate="${GITHUB_RUN_ID}/${attempt}/${prefix#"$current"}"
+            if aws s3 ls "s3://${{ inputs.s3Bucket }}/${candidate}" "${endpoint_args[@]}" > /dev/null 2>&1; then
+              if [ "$candidate" != "$prefix" ]; then
+                echo "Nothing found under ${prefix}, using artifacts from run attempt ${attempt}"
+              fi
+              prefix="$candidate"
+              break
+            fi
+          done
+        fi
         mkdir -p "${{ inputs.downloadPath }}"
         if [ "${{ inputs.s3SyncLayout }}" = "flat" ]; then
           staging="$(mktemp -d)"
-          aws s3 sync "s3://${{ inputs.s3Bucket }}/${{ inputs.s3RunPrefix }}" "$staging" "${endpoint_args[@]}"
+          aws s3 sync "s3://${{ inputs.s3Bucket }}/${prefix}" "$staging" "${endpoint_args[@]}"
           find "$staging" -name '*.tar' -exec cp -t "${{ inputs.downloadPath }}" {} +
           find "$staging" -name 'tag-push-*.sh' -exec cp -t "${{ inputs.downloadPath }}" {} +
           rm -rf "$staging"
         else
-          aws s3 sync "s3://${{ inputs.s3Bucket }}/${{ inputs.s3RunPrefix }}" "${{ inputs.downloadPath }}" "${endpoint_args[@]}"
+          aws s3 sync "s3://${{ inputs.s3Bucket }}/${prefix}" "${{ inputs.downloadPath }}" "${endpoint_args[@]}"
         fi
