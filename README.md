@@ -996,25 +996,34 @@ OCI merges; scheduled cleanup catches everything else.
 
 ## TODO
 
-- [X] Tag `v1`(`.0`(`.0`)) - Needs to be done at some point as I want to version all of this in the same way as GitHub Actions are version with mutable major and minor tags and immutable patch tags.
-- [X] OCI Build
-- [X] OCI Retagging
-- [X] Make all runs-on for projects configurable
-- [X] Make all runs-on for packages configurable
-- [X] Get all CI QA checks to run on runsOn inputs instead of GitHub hosted Runners
-- [X] Helm Diff
-- [X] Helm Upgrading
-- [X] Helm Automatically detect all dependencies and load those in so we can remove hardcoding them in the workflows
-- [X] TerraForm Diff (Plan)
-- [X] TerraForm Apply
-- [X] Terraform vars from secrets
-- [X] Check links in Markdown files for non 200 status codes
-- [X] Make CI's test directly on OS runs-on array configurable
-- [X] Cronjob/Scheduled workflows for things like Docker image clean up
-- [X] Sparse checkout all the things
-- [X] Fix typo in release management entry point filenames, and have all users point at the currect one
-- [X] Add documentation once Utils entry point is more stable
-- [X] Add GHCR.io image clean up to project utils entry point
+### v1.0
+
+- [X] ~~Tag `v1`(`.0`(`.0`)) - Needs to be done at some point as I want to version all of this in the same way as GitHub Actions are version with mutable major and minor tags and immutable patch tags.~~
+- [X] ~~OCI Build~~
+- [X] ~~OCI Retagging~~
+- [X] ~~Make all runs-on for projects configurable~~
+- [X] ~~Make all runs-on for packages configurable~~
+- [X] ~~Get all CI QA checks to run on runsOn inputs instead of GitHub hosted Runners~~
+- [X] ~~Helm Diff~~
+- [X] ~~Helm Upgrading~~
+- [X] ~~Helm Automatically detect all dependencies and load those in so we can remove hardcoding them in the workflows~~
+- [X] ~~TerraForm Diff (Plan)~~
+- [X] ~~TerraForm Apply~~
+- [X] ~~Terraform vars from secrets~~
+- [X] ~~Check links in Markdown files for non 200 status codes~~
+- [X] ~~Make CI's test directly on OS runs-on array configurable~~
+- [X] ~~Cronjob/Scheduled workflows for things like Docker image clean up~~
+- [X] ~~Sparse checkout all the things~~
+- [X] ~~Fix typo in release management entry point filenames, and have all users point at the currect one~~
+- [X] ~~Add documentation once Utils entry point is more stable~~
+- [X] ~~Add GHCR.io image clean up to project utils entry point~~
+
+### v1.2
+
+- [ ] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
+- [ ] Run Helm deploy when the Terraform apply or OCI retag jobs are skipped, instead of skipping it too
+- [ ] Move set-milestone-on-pr to a multi-arch release of `WyriHaximus/github-action-create-milestone`, so it works on arm64 runners
+- [ ] Send an annotation to Grafana when a project release is deployed, so releases show up on dashboards
 
 ## License
 
