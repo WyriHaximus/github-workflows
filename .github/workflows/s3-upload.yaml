@@ -93,9 +93,11 @@ jobs:
           awsRegion: ${{ secrets[inputs.ciArtifactsAwsRegionSecret] }}
           awsEndpointUrl: ${{ secrets[inputs.ciArtifactsAwsEndpointUrlSecret] }}
       - name: Extract build output
+        env:
+          DIST_BALL: ${{ inputs.distBall }}
         run: |
-          mkdir -p "${{ inputs.distBall }}"
-          tar -xzf "${{ inputs.distBall }}-artifact/${{ inputs.distBall }}.tar.gz" -C "${{ inputs.distBall }}"
+          mkdir -p "${DIST_BALL}"
+          tar -xzf "${DIST_BALL}-artifact/${DIST_BALL}.tar.gz" -C "${DIST_BALL}"
         working-directory: ${{ inputs.workingDirectory }}
       - name: Set up AWS CLI credentials
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
@@ -112,16 +114,24 @@ jobs:
           aws configure set aws_secret_access_key ${{ secrets[inputs.awsSecretAccessKeySecret] }}
       - name: Deploy Non-HTML
         if: env.awsEndpointUrlSecret == ''
-        run: aws s3 cp ${{ inputs.workingDirectory }}${{ inputs.distBall }} s3://${{ secrets[inputs.cdnAwsS3BucketSecret] }} --recursive --acl=public-read --include="*" --exclude "*.html" --cache-control max-age=31536000,public
+        env:
+          DIST_PATH: ${{ inputs.workingDirectory }}${{ inputs.distBall }}
+        run: aws s3 cp "${DIST_PATH}" s3://${{ secrets[inputs.cdnAwsS3BucketSecret] }} --recursive --acl=public-read --include="*" --exclude "*.html" --cache-control max-age=31536000,public
       - name: Deploy Non-HTML
         if: env.awsEndpointUrlSecret != ''
-        run: aws s3 cp ${{ inputs.workingDirectory }}${{ inputs.distBall }} s3://${{ secrets[inputs.cdnAwsS3BucketSecret] }} --recursive --acl=public-read --include="*" --exclude "*.html" --cache-control max-age=31536000,public --endpoint-url ${{ secrets[inputs.awsEndpointUrlSecret] }}
+        env:
+          DIST_PATH: ${{ inputs.workingDirectory }}${{ inputs.distBall }}
+        run: aws s3 cp "${DIST_PATH}" s3://${{ secrets[inputs.cdnAwsS3BucketSecret] }} --recursive --acl=public-read --include="*" --exclude "*.html" --cache-control max-age=31536000,public --endpoint-url ${{ secrets[inputs.awsEndpointUrlSecret] }}
       - name: Deploy HTML
         if: env.awsEndpointUrlSecret == ''
-        run: aws s3 cp ${{ inputs.workingDirectory }}${{ inputs.distBall }} s3://${{ secrets[inputs.cdnAwsS3BucketSecret] }} --recursive --acl=public-read --exclude="*" --include "*.html" --cache-control max-age=3200,no-cache,no-store,must-revalidate
+        env:
+          DIST_PATH: ${{ inputs.workingDirectory }}${{ inputs.distBall }}
+        run: aws s3 cp "${DIST_PATH}" s3://${{ secrets[inputs.cdnAwsS3BucketSecret] }} --recursive --acl=public-read --exclude="*" --include "*.html" --cache-control max-age=3200,no-cache,no-store,must-revalidate
       - name: Deploy HTML
         if: env.awsEndpointUrlSecret != ''
-        run: aws s3 cp ${{ inputs.workingDirectory }}${{ inputs.distBall }} s3://${{ secrets[inputs.cdnAwsS3BucketSecret] }} --recursive --acl=public-read --exclude="*" --include "*.html" --cache-control max-age=3200,no-cache,no-store,must-revalidate --endpoint-url ${{ secrets[inputs.awsEndpointUrlSecret] }}
+        env:
+          DIST_PATH: ${{ inputs.workingDirectory }}${{ inputs.distBall }}
+        run: aws s3 cp "${DIST_PATH}" s3://${{ secrets[inputs.cdnAwsS3BucketSecret] }} --recursive --acl=public-read --exclude="*" --include "*.html" --cache-control max-age=3200,no-cache,no-store,must-revalidate --endpoint-url ${{ secrets[inputs.awsEndpointUrlSecret] }}
       - name: Invalidate Cloudfront
         if: ${{ env.cdnAwsCloudFrontDistributionIDSecret != '' && env.awsEndpointUrlSecret == '' }}
         run: aws cloudfront create-invalidation --distribution-id=${{ secrets[inputs.cdnAwsCloudFrontDistributionIDSecret] }} --paths '/*'

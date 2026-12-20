@@ -69,20 +69,26 @@ runs:
     - name: Download from S3
       if: inputs.backend == 's3'
       shell: bash
+      env:
+        CI_ARTIFACTS_ENDPOINT_URL: ${{ inputs.awsEndpointUrl }}
+        CI_ARTIFACTS_S3_BUCKET: ${{ inputs.s3Bucket }}
+        CI_ARTIFACTS_S3_RUN_PREFIX: ${{ inputs.s3RunPrefix }}
+        CI_ARTIFACTS_S3_SYNC_LAYOUT: ${{ inputs.s3SyncLayout }}
+        CI_ARTIFACTS_DOWNLOAD_PATH: ${{ inputs.downloadPath }}
       run: |
         set -euo pipefail
         endpoint_args=()
-        if [ -n "${{ inputs.awsEndpointUrl }}" ]; then
-          endpoint_args=(--endpoint-url "${{ inputs.awsEndpointUrl }}")
+        if [ -n "${CI_ARTIFACTS_ENDPOINT_URL}" ]; then
+          endpoint_args=(--endpoint-url "${CI_ARTIFACTS_ENDPOINT_URL}")
         fi
-        prefix="${{ inputs.s3RunPrefix }}"
+        prefix="${CI_ARTIFACTS_S3_RUN_PREFIX}"
         # Re-running failed jobs doesn't re-run the successful jobs that uploaded artifacts in an earlier attempt,
         # so fall back to the most recent attempt of this run that has them.
         current="${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/"
         if [[ "$prefix" == "$current"* ]]; then
           for (( attempt = GITHUB_RUN_ATTEMPT; attempt >= 1; attempt-- )); do
             candidate="${GITHUB_RUN_ID}/${attempt}/${prefix#"$current"}"
-            if aws s3 ls "s3://${{ inputs.s3Bucket }}/${candidate}" "${endpoint_args[@]}" > /dev/null 2>&1; then
+            if aws s3 ls "s3://${CI_ARTIFACTS_S3_BUCKET}/${candidate}" "${endpoint_args[@]}" > /dev/null 2>&1; then
               if [ "$candidate" != "$prefix" ]; then
                 echo "Nothing found under ${prefix}, using artifacts from run attempt ${attempt}"
               fi
@@ -91,13 +97,13 @@ runs:
             fi
           done
         fi
-        mkdir -p "${{ inputs.downloadPath }}"
-        if [ "${{ inputs.s3SyncLayout }}" = "flat" ]; then
+        mkdir -p "${CI_ARTIFACTS_DOWNLOAD_PATH}"
+        if [ "${CI_ARTIFACTS_S3_SYNC_LAYOUT}" = "flat" ]; then
           staging="$(mktemp -d)"
-          aws s3 sync "s3://${{ inputs.s3Bucket }}/${prefix}" "$staging" "${endpoint_args[@]}"
-          find "$staging" -name '*.tar' -exec cp -t "${{ inputs.downloadPath }}" {} +
-          find "$staging" -name 'tag-push-*.sh' -exec cp -t "${{ inputs.downloadPath }}" {} +
+          aws s3 sync "s3://${CI_ARTIFACTS_S3_BUCKET}/${prefix}" "$staging" "${endpoint_args[@]}"
+          find "$staging" -name '*.tar' -exec cp -t "${CI_ARTIFACTS_DOWNLOAD_PATH}" {} +
+          find "$staging" -name 'tag-push-*.sh' -exec cp -t "${CI_ARTIFACTS_DOWNLOAD_PATH}" {} +
           rm -rf "$staging"
         else
-          aws s3 sync "s3://${{ inputs.s3Bucket }}/${prefix}" "${{ inputs.downloadPath }}" "${endpoint_args[@]}"
+          aws s3 sync "s3://${CI_ARTIFACTS_S3_BUCKET}/${prefix}" "${CI_ARTIFACTS_DOWNLOAD_PATH}" "${endpoint_args[@]}"
         fi

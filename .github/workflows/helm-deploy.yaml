@@ -99,6 +99,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             !${{ inputs.workingDirectory }}/*
@@ -106,16 +107,21 @@ jobs:
             ${{ inputs.helmSparseCheckout }}
       - name: Prep helm chart
         if: inputs.helmUpdateAppVersion
+        env:
+          HELM_CHART_DIRECTORY: ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}
+          HELM_APP_VERSION: ${{ inputs.version }}
         run: |
-          mv ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}Chart.yaml ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}Chart.old.yaml &&
-          cat ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}Chart.old.yaml | grep -v appVersion > ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}Chart.yaml &&
-          rm ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}Chart.old.yaml
-          echo -e "\r\nappVersion: ${{ inputs.version }}\r\n" >> ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}Chart.yaml &&
-          cat ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}Chart.yaml
+          mv "${HELM_CHART_DIRECTORY}Chart.yaml" "${HELM_CHART_DIRECTORY}Chart.old.yaml" &&
+          cat "${HELM_CHART_DIRECTORY}Chart.old.yaml" | grep -v appVersion > "${HELM_CHART_DIRECTORY}Chart.yaml" &&
+          rm "${HELM_CHART_DIRECTORY}Chart.old.yaml"
+          echo -e "\r\nappVersion: ${HELM_APP_VERSION}\r\n" >> "${HELM_CHART_DIRECTORY}Chart.yaml" &&
+          cat "${HELM_CHART_DIRECTORY}Chart.yaml"
       - name: Determine chart artifact path
         id: chart-artifact
+        env:
+          HELM_CHART_DIRECTORY: ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}
         run: |
-          chart="${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}"
+          chart="${HELM_CHART_DIRECTORY}"
           chart="${chart%/}"
           parent="$(dirname "$chart")"
           if [[ "$parent" == "." ]]; then
@@ -142,6 +148,7 @@ jobs:
     needs:
       - helm-dependencies
       - helm-deploy-prepare
+    permissions: {} # helm-exec.yaml never uses the GITHUB_TOKEN
     uses: $/.github/workflows/helm-exec.yaml
     secrets: inherit
     with:

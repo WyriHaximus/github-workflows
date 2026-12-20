@@ -40,6 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             !${{ inputs.workingDirectory }}/*
@@ -69,7 +70,8 @@ jobs:
           aws-access-key-id: ${{ secrets[inputs.awsAccessKeyIDSecret] }}
           aws-secret-access-key: ${{ secrets[inputs.awsSecretAccessKeySecret] }}
           aws-region: ${{ secrets[inputs.awsRegionSecret] }}
-      - name: Diff
+      # Installs the latest serverless-plugin-diff 3.x on purpose, pinning it would need a custom Renovate manager
+      - name: Diff # zizmor: ignore[adhoc-packages]
         id: diff
         run: |
             npm install -g serverless-plugin-diff@3

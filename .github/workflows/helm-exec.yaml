@@ -96,8 +96,10 @@ jobs:
           awsEndpointUrl: ${{ secrets[inputs.ciArtifactsAwsEndpointUrlSecret] }}
       - name: Restore chart directory layout
         if: inputs.chartPath != ''
+        env:
+          HELM_CHART_PATH: ${{ inputs.chartPath }}
         run: |
-          chart="${{ inputs.chartPath }}"
+          chart="${HELM_CHART_PATH}"
           chart="${chart%/}"
           if [[ -d "$chart" ]]; then
             exit 0
@@ -153,7 +155,8 @@ jobs:
       - name: Exec
         id: exec-runner
         if: steps.detect.outputs.source == 'runner'
-        run: ${{ inputs.exec }}
+        # exec is a script by contract, it's meant to be run as code
+        run: ${{ inputs.exec }} # zizmor: ignore[template-injection]
       - name: Exec
         id: exec-action
         if: steps.detect.outputs.source == 'action'

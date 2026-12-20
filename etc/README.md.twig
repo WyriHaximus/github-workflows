@@ -81,6 +81,7 @@ Each type has three entry points. The first being `Release Management`, which ta
 releasing new versions and all the information and bits required for that. This includes:
 
 * Required labels
+* [Zizmor](#zizmor) security checks on GitHub Actions workflows and actions
 * Package Manager/Helm/TerraForm Diff
 * OCI image retaging
 * Helm deploy to Kubernetes
@@ -264,6 +265,48 @@ when set to `true`, with the same value in those two scenarios.
 
 A few, maybe somewhat random, linters are included in the work flows. One of them checks if links in markdown
 resources are responding with a ~200 status code and errors when they are no longer working.
+
+#### Zizmor
+
+Release Management runs [zizmor](https://github.com/zizmorcore/zizmor) on every pull request (`opened`,
+`synchronize`, and `reopened`) to find security issues in the repository's GitHub Actions workflows and actions, and
+fails when it reports any. Set `zizmorFailOnFindings: false` to only report findings, zizmor itself failing (for
+example a GitHub API error during one of its online audits) still fails the job. Set `disableZizmor: true` to not run it
+at all.
+
+Findings show up in three places:
+
+* The job summary, with zizmor's complete report: a code snippet, an explanation, and a link to the audit's
+  documentation for every finding.
+* A sticky comment on the pull request with the same report, which is updated once the findings are fixed. It isn't
+  posted on pull requests from forks, those only get a read-only token.
+* Annotations on the lines of the pull request's diff, GitHub shows at most 10 warnings and 10 errors per step.
+
+Set `zizmorCodeScanning: true` to also upload the findings to GitHub code scanning, on pull requests and when a
+milestone is closed, so the repository's Security tab lists them as of the latest release. Uploads from pull requests
+work without extra permissions, but the one when a milestone is closed needs `security-events: write` in the calling
+workflow. Private repositories also need `contents: read`, `actions: read`, and GitHub Code Security. GitHub's own
+`Code scanning results` check can fail a pull request on new alerts no matter what `zizmorFailOnFindings` is set to, its
+threshold is in the repository's code scanning settings.
+
+When the repository has no zizmor configuration of its own (`zizmor.yml` or `zizmor.yaml`, in the root or in
+`.github/`), a default one is used that only disables the `secrets-inherit` audit, because the project and GitHub Action
+entry points are called with `secrets: inherit`. A repository's own configuration replaces the default one, so disable
+`secrets-inherit` in it as well when it uses `secrets: inherit`:
+
+```yaml
+rules:
+  secrets-inherit:
+    disable: true
+```
+
+The usage examples below reference these workflows by `@main` to keep them short, zizmor's `unpinned-uses` audit
+reports that. Pin them to a release's commit SHA with the version in a comment instead, and let Renovate keep them
+up to date:
+
+```yaml
+uses: WyriHaximus/github-workflows/.github/workflows/package.yaml@9844cef0f8aa55ee3f1077e0f6ef34b1d300e855 # v1.1.4
+```
 
 ### Utils
 
@@ -608,7 +651,7 @@ OCI merges; scheduled cleanup catches everything else.
 
 ### v1.2
 
-- [ ] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
+- [X] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
 - [ ] Run Helm deploy when the Terraform apply or OCI retag jobs are skipped, instead of skipping it too
 - [ ] Move set-milestone-on-pr to a multi-arch release of `WyriHaximus/github-action-create-milestone`, so it works on arm64 runners
 - [ ] Send an annotation to Grafana when a project release is deployed, so releases show up on dashboards

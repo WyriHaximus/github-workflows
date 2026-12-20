@@ -1,0 +1,32 @@
+rules:
+  # These workflows' public API takes secret *names* as inputs and resolves them with `secrets[inputs.*]`, and
+  # callers hand their secrets over with `secrets: inherit`. Both are what these two audits flag, and moving away from
+  # them means explicit `secrets:` on every workflow, a breaking change for every caller.
+  overprovisioned-secrets:
+    disable: true
+  secrets-inherit:
+    disable: true
+  # Jobs calling another reusable workflow inherit the permissions granted by whoever called us. Requesting
+  # permissions on them makes runs fail at startup for callers that grant less ("The nested job is requesting ...,
+  # but is only allowed ..."), so only calls into workflows that never use the GITHUB_TOKEN set `permissions: {}`.
+  excessive-permissions:
+    ignore:
+      - ci.yaml
+      - diff.yaml
+      - github-action-release-management.yaml
+      - helm-deploy.yaml
+      - helm-diff.yaml
+      - package-craft-release.yaml
+      - package-release-management.yaml
+      - package-set-milestone-on-pr.yaml
+      - package-utils.yaml
+      - package.yaml
+      - project-craft-release-cdn-build-vitepress.yaml
+      - project-craft-release-cdn-build.yaml
+      - project-craft-release-cdn.yaml
+      - project-craft-release-kubernetes.yaml
+      - project-craft-release-static.yaml
+      - project-release-management.yaml
+      - project-set-milestone-on-pr.yaml
+      - project-utils.yaml
+      - project.yaml

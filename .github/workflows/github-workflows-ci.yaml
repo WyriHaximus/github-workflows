@@ -6,19 +6,23 @@ on:
       - 'master'
       - 'refs/heads/r[0-9]+'
   pull_request:
-## This workflow needs the `pull-request` permissions to work for the package diffing
+## Every job declares the permissions it needs, nothing is granted by default
 ## Refs: https://docs.github.com/en/actions/reference/workflow-syntax-for-github-actions#permissions
-permissions:
-  pull-requests: write
-  checks: write
+permissions: {}
 jobs:
   ensure-readme-is-up-to-date:
     name: Ensure README is up to date
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write # The README diff check
+      pull-requests: write # The sticky README diff comment
     container:
       image: ghcr.io/wyrihaximusnet/php:8.6-nts-alpine-dev-root
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Move current README
         run: |
           mv README.md README.current.md
@@ -39,7 +43,18 @@ jobs:
           title: README
   markdown-link-check:
     name: Check Markdown links
+    permissions:
+      contents: read
     uses: $/.github/workflows/markdown-check-links.yaml
     with:
       markdownLinkCheckSparseCheckout: |
         /images/*
+  zizmor:
+    name: Zizmor
+    permissions:
+      contents: read
+      pull-requests: write # The sticky zizmor comment
+      security-events: write # Uploading the findings to code scanning
+    uses: $/.github/workflows/zizmor.yaml
+    with:
+      zizmorCodeScanning: true

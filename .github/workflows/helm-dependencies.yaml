@@ -37,6 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             !${{ inputs.workingDirectory }}/*
@@ -44,8 +45,10 @@ jobs:
             ${{ inputs.helmSparseCheckout }}
       - name: Detect Helm repositories
         id: repositories
+        env:
+          HELM_CHART_DIRECTORY: ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}
         run: |
-          helm_dir="${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}"
+          helm_dir="${HELM_CHART_DIRECTORY}"
 
           derive_name() {
             local url="${1%/}"
