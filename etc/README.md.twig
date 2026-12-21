@@ -606,6 +606,13 @@ OCI merges; scheduled cleanup catches everything else.
 - [X] ~~Add documentation once Utils entry point is more stable~~
 - [X] ~~Add GHCR.io image clean up to project utils entry point~~
 
+### v1.1
+
+- [X] ~~Store CI artifacts passed between jobs in S3 instead of GitHub with `artifactBackend: s3`, for spread OCI builds, Helm, and the static and CDN release builds~~
+- [X] ~~Clean up stale S3 CI artifacts from the project utils entry point~~
+- [X] ~~Run the Makefile's Docker containers as the current user, with all capabilities dropped and no new privileges~~
+- [X] ~~Make the Makefile work in Renovate: no TTY needed, no `composer` or `docker` calls while parsing, and the checkout marked as a git safe directory~~
+
 ### v1.2
 
 - [ ] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
