@@ -81,6 +81,7 @@ Each type has three entry points. The first being `Release Management`, which ta
 releasing new versions and all the information and bits required for that. This includes:
 
 * Required labels
+* [Zizmor](#zizmor) security checks on GitHub Actions workflows and actions
 * Package Manager/Helm/TerraForm Diff
 * OCI image retaging
 * Helm deploy to Kubernetes
@@ -264,6 +265,48 @@ when set to `true`, with the same value in those two scenarios.
 
 A few, maybe somewhat random, linters are included in the work flows. One of them checks if links in markdown
 resources are responding with a ~200 status code and errors when they are no longer working.
+
+#### Zizmor
+
+Release Management runs [zizmor](https://github.com/zizmorcore/zizmor) on every pull request (`opened`,
+`synchronize`, and `reopened`) to find security issues in the repository's GitHub Actions workflows and actions, and
+fails when it reports any. Set `zizmorFailOnFindings: false` to only report findings, zizmor itself failing (for
+example a GitHub API error during one of its online audits) still fails the job. Set `disableZizmor: true` to not run it
+at all.
+
+Findings show up in three places:
+
+* The job summary, with zizmor's complete report: a code snippet, an explanation, and a link to the audit's
+  documentation for every finding.
+* A sticky comment on the pull request with the same report, which is updated once the findings are fixed. It isn't
+  posted on pull requests from forks, those only get a read-only token.
+* Annotations on the lines of the pull request's diff, GitHub shows at most 10 warnings and 10 errors per step.
+
+Set `zizmorCodeScanning: true` to also upload the findings to GitHub code scanning, on pull requests and when a
+milestone is closed, so the repository's Security tab lists them as of the latest release. Uploads from pull requests
+work without extra permissions, but the one when a milestone is closed needs `security-events: write` in the calling
+workflow. Private repositories also need `contents: read`, `actions: read`, and GitHub Code Security. GitHub's own
+`Code scanning results` check can fail a pull request on new alerts no matter what `zizmorFailOnFindings` is set to, its
+threshold is in the repository's code scanning settings.
+
+When the repository has no zizmor configuration of its own (`zizmor.yml` or `zizmor.yaml`, in the root or in
+`.github/`), a default one is used that only disables the `secrets-inherit` audit, because the project and GitHub Action
+entry points are called with `secrets: inherit`. A repository's own configuration replaces the default one, so disable
+`secrets-inherit` in it as well when it uses `secrets: inherit`:
+
+```yaml
+rules:
+  secrets-inherit:
+    disable: true
+```
+
+The usage examples below reference these workflows by `@main` to keep them short, zizmor's `unpinned-uses` audit
+reports that. Pin them to a release's commit SHA with the version in a comment instead, and let Renovate keep them
+up to date:
+
+```yaml
+uses: WyriHaximus/github-workflows/.github/workflows/package.yaml@9844cef0f8aa55ee3f1077e0f6ef34b1d300e855 # v1.1.4
+```
 
 ### Utils
 
@@ -457,6 +500,10 @@ flowchart TB
   package_release_management_terraform_diff["terraform-diff.yaml"] --> package_release_management_a2("actions/checkout@v7.0.1")
   package_release_management_terraform_diff["terraform-diff.yaml"] --> package_release_management_a17("actions/github-script@v9.0.0")
   package_release_management_terraform_diff["terraform-diff.yaml"] --> package_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.2")
+  package_release_management_zizmor["zizmor.yaml"] --> package_release_management_a18("$/.github/actions/zizmor-prepare")
+  package_release_management_zizmor["zizmor.yaml"] --> package_release_management_a2("actions/checkout@v7.0.1")
+  package_release_management_zizmor["zizmor.yaml"] --> package_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.2")
+  package_release_management_zizmor["zizmor.yaml"] --> package_release_management_a19("zizmorcore/zizmor-action@v0.9.2")
   package_release_management_diff["diff.yaml"] --> package_release_management_composer_diff["composer-diff.yaml"]
   package_release_management_diff["diff.yaml"] --> package_release_management_helm_diff["helm-diff.yaml"]
   package_release_management_diff["diff.yaml"] --> package_release_management_terraform_diff["terraform-diff.yaml"]
@@ -466,10 +513,11 @@ flowchart TB
   package_release_management_package_release_management["package-release-management.yaml"] --> package_release_management_diff["diff.yaml"]
   package_release_management_package_release_management["package-release-management.yaml"] --> package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"]
   package_release_management_package_release_management["package-release-management.yaml"] --> package_release_management_required_labels["required-labels.yaml"]
+  package_release_management_package_release_management["package-release-management.yaml"] --> package_release_management_zizmor["zizmor.yaml"]
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_set_milestone_on_pr["set-milestone-on-pr.yaml"]
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_supported_threading_matrix["supported-threading-matrix.yaml"]
-  linkStyle 28,29,30,31,32,33,34,35,36,37,38 stroke:#22c55e,stroke-width:2px
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27 stroke:#2563eb,stroke-width:2px
+  linkStyle 32,33,34,35,36,37,38,39,40,41,42,43 stroke:#22c55e,stroke-width:2px
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31 stroke:#2563eb,stroke-width:2px
   click package_release_management_a0 "https://github.com/WyriHaximus/github-action-composer.lock-diff/releases/tag/v3.0.0" _blank
   click package_release_management_a1 "https://github.com/WyriHaximus/github-action-jwage-changelog-generator/releases/tag/v1.4.0" _blank
   click package_release_management_a10 "https://github.com/marocchino/sticky-pull-request-comment/releases/tag/v4.0.2" _blank
@@ -480,6 +528,7 @@ flowchart TB
   click package_release_management_a15 "https://github.com/mheap/github-action-required-labels/releases/tag/v5.6.0" _blank
   click package_release_management_a16 "https://github.com/WyriHaximus/github-action-create-milestone/releases/tag/v1.2.0" _blank
   click package_release_management_a17 "https://github.com/actions/github-script/releases/tag/v9.0.0" _blank
+  click package_release_management_a19 "https://github.com/zizmorcore/zizmor-action/releases/tag/v0.9.2" _blank
   click package_release_management_a2 "https://github.com/actions/checkout/releases/tag/v7.0.1" _blank
   click package_release_management_a3 "https://github.com/ad-m/github-push-action/releases/tag/v1.3.0" _blank
   click package_release_management_a4 "https://github.com/dawidd6/action-delete-branch/releases/tag/v3.1.0" _blank
@@ -498,6 +547,7 @@ flowchart TB
   click package_release_management_set_milestone_on_pr "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/set-milestone-on-pr.yaml" _blank
   click package_release_management_supported_threading_matrix "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/supported-threading-matrix.yaml" _blank
   click package_release_management_terraform_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/terraform-diff.yaml" _blank
+  click package_release_management_zizmor "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/zizmor.yaml" _blank
 ```
 
 
@@ -507,13 +557,17 @@ flowchart TB
 |-------|------|-------------|---------|
 | branch | string | The branch to tag the release on |  |
 | description | string | Additional information to add above the changelog in the release |  |
+| disableRequiredLabels | boolean | Disable failing PR&#039;s when certain labels are missing |  |
 | disableSetMilestone | boolean | Disable the setting of milestones |  |
+| disableZizmor | boolean | Disable running zizmor, both on pull requests and the code scanning upload when a milestone is closed |  |
 | initialTag | string | The tag to fallback to when no previous tag could be found. | 1.0.0 |
 | labels | string | The labels to for the sections of the changelog | Bug 🐞,Configuration ⚙,Dependencies 📦,Deprecations 👋,Enhancement ✨,Feature 🏗,Security 🕵️‍♀️ |
 | milestone | string | The milestone to tag |  |
 | preReleaseScript | string | Script that runs just before the release is created |  |
 | runsOnChaos | string | Define on which runner to run workflows where order doesn&#039;t matter should run | ubuntu-latest |
 | runsOnOrder | string | Define on which runner to run workflows where order matters should run | ubuntu-latest |
+| zizmorCodeScanning | boolean | Also upload zizmor&#039;s findings to GitHub code scanning, on pull requests and when a milestone is closed. The latter needs `security-events: write` in the calling workflow, private repositories also need `contents: read`, `actions: read`, and GitHub Code Security |  |
+| zizmorFailOnFindings | boolean | Fail when zizmor reports findings, when false findings are only reported (zizmor errors still fail) | true |
 
 #### Utils
 
@@ -754,6 +808,10 @@ flowchart TB
   project_release_management_terraform_diff["terraform-diff.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
   project_release_management_terraform_diff["terraform-diff.yaml"] --> project_release_management_a25("actions/github-script@v9.0.0")
   project_release_management_terraform_diff["terraform-diff.yaml"] --> project_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.2")
+  project_release_management_zizmor["zizmor.yaml"] --> project_release_management_a26("$/.github/actions/zizmor-prepare")
+  project_release_management_zizmor["zizmor.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
+  project_release_management_zizmor["zizmor.yaml"] --> project_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.2")
+  project_release_management_zizmor["zizmor.yaml"] --> project_release_management_a27("zizmorcore/zizmor-action@v0.9.2")
   project_release_management_diff["diff.yaml"] --> project_release_management_composer_diff["composer-diff.yaml"]
   project_release_management_diff["diff.yaml"] --> project_release_management_helm_diff["helm-diff.yaml"]
   project_release_management_diff["diff.yaml"] --> project_release_management_terraform_diff["terraform-diff.yaml"]
@@ -778,9 +836,10 @@ flowchart TB
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_project_craft_release_static["project-craft-release-static.yaml"]
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_project_set_milestone_on_pr["project-set-milestone-on-pr.yaml"]
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_required_labels["required-labels.yaml"]
+  project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_zizmor["zizmor.yaml"]
   project_release_management_project_set_milestone_on_pr["project-set-milestone-on-pr.yaml"] --> project_release_management_set_milestone_on_pr["set-milestone-on-pr.yaml"]
-  linkStyle 43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67 stroke:#22c55e,stroke-width:2px
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42 stroke:#2563eb,stroke-width:2px
+  linkStyle 47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72 stroke:#22c55e,stroke-width:2px
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46 stroke:#2563eb,stroke-width:2px
   click project_release_management_a0 "https://github.com/WyriHaximus/github-action-composer.lock-diff/releases/tag/v3.0.0" _blank
   click project_release_management_a1 "https://github.com/WyriHaximus/github-action-jwage-changelog-generator/releases/tag/v1.4.0" _blank
   click project_release_management_a10 "https://github.com/marocchino/sticky-pull-request-comment/releases/tag/v4.0.2" _blank
@@ -800,6 +859,7 @@ flowchart TB
   click project_release_management_a23 "https://github.com/WyriHaximus/github-action-create-milestone/releases/tag/v1.2.0" _blank
   click project_release_management_a24 "https://github.com/dcarbone/install-jq-action/releases/tag/v4.0.1" _blank
   click project_release_management_a25 "https://github.com/actions/github-script/releases/tag/v9.0.0" _blank
+  click project_release_management_a27 "https://github.com/zizmorcore/zizmor-action/releases/tag/v0.9.2" _blank
   click project_release_management_a3 "https://github.com/ad-m/github-push-action/releases/tag/v1.3.0" _blank
   click project_release_management_a4 "https://github.com/dawidd6/action-delete-branch/releases/tag/v3.1.0" _blank
   click project_release_management_a5 "https://github.com/haya14busa/action-update-semver/releases/tag/v1.5.1" _blank
@@ -827,6 +887,7 @@ flowchart TB
   click project_release_management_set_milestone_on_pr "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/set-milestone-on-pr.yaml" _blank
   click project_release_management_terraform_apply "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/terraform-apply.yaml" _blank
   click project_release_management_terraform_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/terraform-diff.yaml" _blank
+  click project_release_management_zizmor "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/zizmor.yaml" _blank
 ```
 
 
@@ -853,7 +914,9 @@ flowchart TB
 | commandsOutputPath | string | Where to get to resulting files from the commands |  |
 | description | string | Additional information to add above the changelog in the release |  |
 | disableComposerLockDiff | boolean | Disable the diffing of composer lock files |  |
+| disableRequiredLabels | boolean | Disable failing PR&#039;s when certain labels are missing |  |
 | disableSetMilestone | boolean | Disable the setting of milestones |  |
+| disableZizmor | boolean | Disable running zizmor, both on pull requests and the code scanning upload when a milestone is closed |  |
 | helmAdditionalArguments | string | The directory to run this workflow in |  |
 | helmDirectory | string | The directory to run this workflow in |  |
 | helmReleaseName | string | The name of the helm release |  |
@@ -880,6 +943,8 @@ flowchart TB
 | type | string | The type of project this is, release and deployment wise | kubernetes |
 | vitePressDirectory | string | The directory that container VitePress |  |
 | workingDirectory | string | The directory to run this workflow in |  |
+| zizmorCodeScanning | boolean | Also upload zizmor&#039;s findings to GitHub code scanning, on pull requests and when a milestone is closed. The latter needs `security-events: write` in the calling workflow, private repositories also need `contents: read`, `actions: read`, and GitHub Code Security |  |
+| zizmorFailOnFindings | boolean | Fail when zizmor reports findings, when false findings are only reported (zizmor errors still fail) | true |
 
 #### Utils
 
@@ -1020,7 +1085,7 @@ OCI merges; scheduled cleanup catches everything else.
 
 ### v1.2
 
-- [ ] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
+- [X] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
 - [ ] Run Helm deploy when the Terraform apply or OCI retag jobs are skipped, instead of skipping it too
 - [ ] Move set-milestone-on-pr to a multi-arch release of `WyriHaximus/github-action-create-milestone`, so it works on arm64 runners
 - [ ] Send an annotation to Grafana when a project release is deployed, so releases show up on dashboards

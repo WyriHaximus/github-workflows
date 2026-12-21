@@ -109,12 +109,15 @@ jobs:
       - supported-platform-matrix
     steps:
       - name: Prepare
+        env:
+          OCI_PLATFORM: ${{ matrix.platform }}
         run: |
-          platform=${{ matrix.platform }}
+          platform="${OCI_PLATFORM}"
           echo "PLATFORM_PAIR=${platform//\//-}" >> $GITHUB_ENV
-          printf "PLATFORM_ARCH=%s" $(echo "${{ matrix.platform }}" | cut -d "/" -f 2) >> $GITHUB_ENV
+          printf "PLATFORM_ARCH=%s" $(echo "${OCI_PLATFORM}" | cut -d "/" -f 2) >> $GITHUB_ENV
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             ${{ inputs.ociSparseCheckout }}
@@ -137,17 +140,40 @@ jobs:
         with:
           platforms: ${{ inputs.ociPlatforms != '' && inputs.ociPlatforms || needs.supported-platform-matrix.outputs.platform_csv }}
       - name: Inspect builder
+        env:
+          BUILDER_NAME: ${{ steps.buildx.outputs.name }}
+          BUILDER_DRIVER: ${{ steps.buildx.outputs.driver }}
+          BUILDER_PLATFORMS: ${{ steps.buildx.outputs.platforms }}
+          BUILDER_NODES: ${{ steps.buildx.outputs.nodes }}
         run: |
-          echo "Name:      ${{ steps.buildx.outputs.name }}"
-          echo "Driver:    ${{ steps.buildx.outputs.driver }}"
-          echo "Platforms: ${{ steps.buildx.outputs.platforms }}"
-          echo "Nodes:     ${{ steps.buildx.outputs.nodes }}"
+          echo "Name:      ${BUILDER_NAME}"
+          echo "Driver:    ${BUILDER_DRIVER}"
+          echo "Platforms: ${BUILDER_PLATFORMS}"
+          echo "Nodes:     ${BUILDER_NODES}"
       - run: mkdir -p ./docker-image/
-      - run: echo "docker tag ${{ inputs.ociRegistry }}/${{ inputs.tag }}-${{ env.PLATFORM_ARCH }} localhost:5000/${{ inputs.tag }}-${{ env.PLATFORM_ARCH }}" >> ./docker-image/tag-push-${{ env.PLATFORM_PAIR }}.sh
-      - run: echo "docker push localhost:5000/${{ inputs.tag }}-${{ env.PLATFORM_ARCH }}" >> ./docker-image/tag-push-${{ env.PLATFORM_PAIR }}.sh
+      - run: echo "docker tag ${OCI_REGISTRY}/${OCI_TAG}-${PLATFORM_ARCH} localhost:5000/${OCI_TAG}-${PLATFORM_ARCH}" >> "./docker-image/tag-push-${PLATFORM_PAIR}.sh"
+        env:
+          OCI_REGISTRY: ${{ inputs.ociRegistry }}
+          OCI_TAG: ${{ inputs.tag }}
+      - run: echo "docker push localhost:5000/${OCI_TAG}-${PLATFORM_ARCH}" >> "./docker-image/tag-push-${PLATFORM_PAIR}.sh"
+        env:
+          OCI_TAG: ${{ inputs.tag }}
       - name: Build image
-        run: docker build --platform=${{ matrix.platform }} -f ${{ inputs.dockerfile }} -t ${{ inputs.ociRegistry }}/${{ inputs.tag }}-${{ env.PLATFORM_ARCH }} --label org.opencontainers.image.revision=${{ github.sha }} --label org.opencontainers.image.source=https://github.com/${{ github.repository }} --annotation "org.opencontainers.image.revision=${{ github.sha }}" --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" . ${{ inputs.dockerBuildTarget != '' && format('--target={0}', inputs.dockerBuildTarget) || ''}} ${{ inputs.dockerBuildExtraArguments }}
-      - run: docker save ${{ inputs.ociRegistry }}/${{ inputs.tag }}-${{ env.PLATFORM_ARCH }} -o ./docker-image/docker_image-${{ env.PLATFORM_PAIR }}.tar
+        env:
+          OCI_PLATFORM: ${{ matrix.platform }}
+          OCI_DOCKERFILE: ${{ inputs.dockerfile }}
+          OCI_REGISTRY: ${{ inputs.ociRegistry }}
+          OCI_TAG: ${{ inputs.tag }}
+          OCI_BUILD_TARGET: ${{ inputs.dockerBuildTarget }}
+          OCI_BUILD_EXTRA_ARGUMENTS: ${{ inputs.dockerBuildExtraArguments }}
+        run: |
+          # Parsed by the shell, just like when the input was expanded into the command, so quoting keeps working
+          eval "extra_arguments=(${OCI_BUILD_EXTRA_ARGUMENTS})"
+          docker build --platform="${OCI_PLATFORM}" -f "${OCI_DOCKERFILE}" -t "${OCI_REGISTRY}/${OCI_TAG}-${PLATFORM_ARCH}" --label "org.opencontainers.image.revision=${GITHUB_SHA}" --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" --annotation "org.opencontainers.image.revision=${GITHUB_SHA}" --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" . ${OCI_BUILD_TARGET:+"--target=${OCI_BUILD_TARGET}"} "${extra_arguments[@]}"
+      - run: docker save "${OCI_REGISTRY}/${OCI_TAG}-${PLATFORM_ARCH}" -o "./docker-image/docker_image-${PLATFORM_PAIR}.tar"
+        env:
+          OCI_REGISTRY: ${{ inputs.ociRegistry }}
+          OCI_TAG: ${{ inputs.tag }}
       - name: Upload Images
         uses: $/.github/actions/ci-artifacts-upload
         with:
@@ -198,11 +224,16 @@ jobs:
           driver-opts: network=host
           platforms: ${{ inputs.ociPlatforms != '' && inputs.ociPlatforms || steps.platform.outputs.platform_csv }}
       - name: Inspect builder
+        env:
+          BUILDER_NAME: ${{ steps.buildx.outputs.name }}
+          BUILDER_DRIVER: ${{ steps.buildx.outputs.driver }}
+          BUILDER_PLATFORMS: ${{ steps.buildx.outputs.platforms }}
+          BUILDER_NODES: ${{ steps.buildx.outputs.nodes }}
         run: |
-          echo "Name:      ${{ steps.buildx.outputs.name }}"
-          echo "Driver:    ${{ steps.buildx.outputs.driver }}"
-          echo "Platforms: ${{ steps.buildx.outputs.platforms }}"
-          echo "Nodes:     ${{ steps.buildx.outputs.nodes }}"
+          echo "Name:      ${BUILDER_NAME}"
+          echo "Driver:    ${BUILDER_DRIVER}"
+          echo "Platforms: ${BUILDER_PLATFORMS}"
+          echo "Nodes:     ${BUILDER_NODES}"
       - name: Download Images
         uses: $/.github/actions/ci-artifacts-download
         with:
@@ -223,8 +254,14 @@ jobs:
           done
       - run: docker images
       - run: cat /tmp/docker-image/tag-push-*.sh | sh
-      - run: echo "FROM localhost:5000/${{ inputs.tag }}-\${TARGETARCH}" >> docker-file-push
-      - run: docker buildx build -f docker-file-push -t ${{ inputs.ociRegistry }}/${{ inputs.tag }} --platform=${{ needs.supported-platform-matrix.outputs.platform_csv }} --label org.opencontainers.image.revision=${{ github.sha }} --label org.opencontainers.image.source=https://github.com/${{ github.repository }} --output=type=registry .
+      - run: echo "FROM localhost:5000/${OCI_TAG}-\${TARGETARCH}" >> docker-file-push
+        env:
+          OCI_TAG: ${{ inputs.tag }}
+      - run: docker buildx build -f docker-file-push -t "${OCI_REGISTRY}/${OCI_TAG}" --platform="${OCI_PLATFORMS}" --label "org.opencontainers.image.revision=${GITHUB_SHA}" --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" --output=type=registry .
+        env:
+          OCI_REGISTRY: ${{ inputs.ociRegistry }}
+          OCI_TAG: ${{ inputs.tag }}
+          OCI_PLATFORMS: ${{ needs.supported-platform-matrix.outputs.platform_csv }}
       - name: Clean up CI artifacts on S3
         if: inputs.artifactBackend == 's3' && success()
         uses: $/.github/actions/ci-artifacts-aws-config

@@ -71,6 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout: |
             ${{ inputs.workingDirectory }}composer.json
             ${{ inputs.workingDirectory }}composer.lock
@@ -89,6 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout: |
             ${{ inputs.workingDirectory }}composer.json
             ${{ inputs.workingDirectory }}composer.lock
@@ -101,6 +103,7 @@ jobs:
     name: Supported Threading Matrix
     needs:
       - supported-versions-matrix
+    permissions: {} # supported-threading-matrix.yaml never uses the GITHUB_TOKEN
     uses: $/.github/workflows/supported-threading-matrix.yaml
     with:
       extensions: ${{ needs.supported-versions-matrix.outputs.extensions }}
@@ -123,27 +126,33 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout: |
             ${{ inputs.workingDirectory }}composer.json
             ${{ inputs.workingDirectory }}composer.lock
             ${{ inputs.workingDirectory }}Makefile
       - id: supported-checks-matrix
         name: Generate check
+        env:
+          SUPPORTED_CHECKS_COMMAND: ${{ inputs.supportedChecksCommand }}
+          SUPPORTED_FEATURES_COMMAND: ${{ inputs.supportedFeaturesCommand }}
         run: |
-          printf "Checks found: %s\r\n" $(make ${{ inputs.supportedChecksCommand }} || echo "[]")
-          printf "check=%s\n" $(make ${{ inputs.supportedChecksCommand }} || echo "[]") >> $GITHUB_OUTPUT
-          printf "All Checks found: %s\r\n" $(make ${{ inputs.supportedChecksCommand }}-all || echo "[]")
-          printf "all=%s\n" $(make ${{ inputs.supportedChecksCommand }}-all || echo "[]") >> $GITHUB_OUTPUT
-          printf "Directly on OS Checks found: %s\r\n" $(make ${{ inputs.supportedChecksCommand }}-dos || echo "[]")
-          printf "dos=%s\n" $(make ${{ inputs.supportedChecksCommand }}-dos || echo "[]") >> $GITHUB_OUTPUT
-          printf "Low Checks found: %s\r\n" $(make ${{ inputs.supportedChecksCommand }}-low || echo "[]")
-          printf "low=%s\n" $(make ${{ inputs.supportedChecksCommand }}-low || echo "[]") >> $GITHUB_OUTPUT
-          printf "Locked Checks found: %s\r\n" $(make ${{ inputs.supportedChecksCommand }}-locked || echo "[]")
-          printf "locked=%s\n" $(make ${{ inputs.supportedChecksCommand }}-locked || echo "[]") >> $GITHUB_OUTPUT
-          printf "High Checks found: %s\r\n" $(make ${{ inputs.supportedChecksCommand }}-high || echo "[]")
-          printf "high=%s\n" $(make ${{ inputs.supportedChecksCommand }}-high || echo "[]") >> $GITHUB_OUTPUT
-          printf "Supported features found: %s\r\n" $(make ${{ inputs.supportedFeaturesCommand }} || echo "[]")
-          printf "supported-features=%s\n" $(make ${{ inputs.supportedFeaturesCommand }} || echo "[]") >> $GITHUB_OUTPUT
+          # shellcheck disable=SC2086
+          # Unquoted on purpose: the inputs split into make arguments exactly like they did when expanded inline
+          printf "Checks found: %s\r\n" $(make ${SUPPORTED_CHECKS_COMMAND} || echo "[]")
+          printf "check=%s\n" $(make ${SUPPORTED_CHECKS_COMMAND} || echo "[]") >> $GITHUB_OUTPUT
+          printf "All Checks found: %s\r\n" $(make ${SUPPORTED_CHECKS_COMMAND}-all || echo "[]")
+          printf "all=%s\n" $(make ${SUPPORTED_CHECKS_COMMAND}-all || echo "[]") >> $GITHUB_OUTPUT
+          printf "Directly on OS Checks found: %s\r\n" $(make ${SUPPORTED_CHECKS_COMMAND}-dos || echo "[]")
+          printf "dos=%s\n" $(make ${SUPPORTED_CHECKS_COMMAND}-dos || echo "[]") >> $GITHUB_OUTPUT
+          printf "Low Checks found: %s\r\n" $(make ${SUPPORTED_CHECKS_COMMAND}-low || echo "[]")
+          printf "low=%s\n" $(make ${SUPPORTED_CHECKS_COMMAND}-low || echo "[]") >> $GITHUB_OUTPUT
+          printf "Locked Checks found: %s\r\n" $(make ${SUPPORTED_CHECKS_COMMAND}-locked || echo "[]")
+          printf "locked=%s\n" $(make ${SUPPORTED_CHECKS_COMMAND}-locked || echo "[]") >> $GITHUB_OUTPUT
+          printf "High Checks found: %s\r\n" $(make ${SUPPORTED_CHECKS_COMMAND}-high || echo "[]")
+          printf "high=%s\n" $(make ${SUPPORTED_CHECKS_COMMAND}-high || echo "[]") >> $GITHUB_OUTPUT
+          printf "Supported features found: %s\r\n" $(make ${SUPPORTED_FEATURES_COMMAND} || echo "[]")
+          printf "supported-features=%s\n" $(make ${SUPPORTED_FEATURES_COMMAND} || echo "[]") >> $GITHUB_OUTPUT
         working-directory: ${{ inputs.workingDirectory }}
   compile-matrix:
     name: Compile the matrix
@@ -295,18 +304,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           path: checked_out_package
           sparse-checkout: |
             ${{ inputs.workingDirectory }}composer.json
       - name: Set Up composer.json
+        env:
+          PACKAGE_NAME: ${{ matrix.package-name }}
         run: |
-          echo "{\"repositories\": [{\"name\": \"${{ matrix.package-name }}\",\"type\": \"path\",\"url\": \"./checked_out_package\"}],\"minimum-stability\":\"dev\",\"prefer-stable\":true}" > composer.json
+          echo "{\"repositories\": [{\"name\": \"${PACKAGE_NAME}\",\"type\": \"path\",\"url\": \"./checked_out_package\"}],\"minimum-stability\":\"dev\",\"prefer-stable\":true}" > composer.json
         working-directory: ${{ inputs.workingDirectory }}
       - name: Require package
         if: needs.supported-versions-matrix.outputs.upcoming != matrix.php
+        env:
+          PACKAGE_NAME: ${{ matrix.package-name }}
         run: |
           composer config --no-plugins "allow-plugins.*/*" true
-          composer require "${{ matrix.package-name }}:dev-${GITHUB_SHA}" --no-progress --ansi --no-interaction --prefer-dist --no-plugins -o -vvv || composer require "${{ matrix.package-name }}:dev-${GITHUB_REF_NAME}" --no-progress --ansi --no-interaction --prefer-dist --no-plugins -o -vvv
+          composer require "${PACKAGE_NAME}:dev-${GITHUB_SHA}" --no-progress --ansi --no-interaction --prefer-dist --no-plugins -o -vvv || composer require "${PACKAGE_NAME}:dev-${GITHUB_REF_NAME}" --no-progress --ansi --no-interaction --prefer-dist --no-plugins -o -vvv
         working-directory: ${{ inputs.workingDirectory }}
   qa:
     name: Run ${{ matrix.check }} on PHP ${{ matrix.php }} (${{ matrix.php-to-thread-or-not-to-thread }}) with ${{ matrix.composer }} dependency preference
@@ -325,6 +339,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0 # Required due to the way Git works, without it this action won't be able to find any or the correct tags
       - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
         with:
@@ -354,6 +369,8 @@ jobs:
     services: ${{ fromJson(inputs.services) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         env:
           fail-fast: true

@@ -66,39 +66,52 @@ jobs:
       - generate-changelog
     runs-on: ${{ inputs.runsOn }}
     steps:
+      # The push actions below put their own token in the remote URL, so the checkout doesn't need to keep one
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Create release/${{ inputs.milestone }} branch
-        run: git checkout -b release/${{ inputs.milestone }} ${GITHUB_SHA}
-      - run: echo -e "${CHANGELOG}" > release-${{ inputs.milestone }}-changelog.md
+        run: git checkout -b "release/${MILESTONE}" ${GITHUB_SHA}
         env:
+          MILESTONE: ${{ inputs.milestone }}
+      - run: echo -e "${CHANGELOG}" > "release-${MILESTONE}-changelog.md"
+        env:
+          MILESTONE: ${{ inputs.milestone }}
           CHANGELOG: ${{ needs.generate-changelog.outputs.changelog }}
       - run: |
-          echo -e "${MILESTONE_DESCRIPTION}\r\n\r\n${CHANGELOG}" > release-${{ inputs.milestone }}-release-message.md
-          cat release-${{ inputs.milestone }}-release-message.md
-          release_message=$(cat release-${{ inputs.milestone }}-release-message.md)
+          echo -e "${MILESTONE_DESCRIPTION}\r\n\r\n${CHANGELOG}" > "release-${MILESTONE}-release-message.md"
+          cat "release-${MILESTONE}-release-message.md"
+          release_message=$(cat "release-${MILESTONE}-release-message.md")
           release_message="${release_message//'%'/'%25'}"
           release_message="${release_message//$'\n'/'%0A'}"
           release_message="${release_message//$'\r'/'%0D'}"
           echo "::set-output name=release_message::$release_message"
         id: releasemessage
         env:
+          MILESTONE: ${{ inputs.milestone }}
           MILESTONE_DESCRIPTION: ${{ github.event.milestone.description }}
           CHANGELOG: ${{ needs.generate-changelog.outputs.changelog }}
       - run: |
-          git config user.name '${{ github.actor }}'
-          git config user.email '${{ github.actor }}@users.noreply.github.com'
+          git config user.name "${GITHUB_ACTOR}"
+          git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
       - name: Run pre release script
         if: inputs.preReleaseScript != ''
-        run: ${{ inputs.preReleaseScript }}
-      - run: git commit -F release-${{ inputs.milestone }}-release-message.md
+        # preReleaseScript is a script by contract, it's meant to be run as code
+        run: ${{ inputs.preReleaseScript }} # zizmor: ignore[template-injection]
+      - run: git commit -F "release-${MILESTONE}-release-message.md"
         if: inputs.mustCreateCommit
-      - run: git tag -F release-${{ inputs.milestone }}-release-message.md ${{ inputs.milestone }}
+        env:
+          MILESTONE: ${{ inputs.milestone }}
+      - run: git tag -F "release-${MILESTONE}-release-message.md" "${MILESTONE}"
+        env:
+          MILESTONE: ${{ inputs.milestone }}
       - name: Push changes
         uses: ad-m/github-push-action@881a6320fdb16eb5318c5054f31c218aec2b324c # v1.3.0
         with:
           tags: true
           branch: release/${{ inputs.milestone }}
-      - name: Create release
+      # Keeping the action over `gh release create` so the release body and target are handled exactly as before
+      - name: Create release # zizmor: ignore[superfluous-actions]
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

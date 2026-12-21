@@ -124,6 +124,7 @@ jobs:
     name: CI artifacts cleanup
     if: inputs.disableCiArtifactsCleanup == false && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     secrets: inherit
+    permissions: {} # ci-artifacts-cleanup.yaml never uses the GITHUB_TOKEN
     uses: $/.github/workflows/ci-artifacts-cleanup.yaml
     with:
       runsOn: ${{ inputs.runsOn }}

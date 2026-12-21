@@ -46,6 +46,8 @@ jobs:
       tag_versions: ${{ steps.generate-version-strategy.outputs.tag_versions }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: WyriHaximus/github-action-break-up-semver@04d837a8e3d26dff8f9cbf318c1b73e4f937b906 # v1
         id: breakupsemver
         with:
@@ -81,11 +83,16 @@ jobs:
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Inspect builder
+        env:
+          BUILDER_NAME: ${{ steps.buildx.outputs.name }}
+          BUILDER_DRIVER: ${{ steps.buildx.outputs.driver }}
+          BUILDER_PLATFORMS: ${{ steps.buildx.outputs.platforms }}
+          BUILDER_NODES: ${{ steps.buildx.outputs.nodes }}
         run: |
-          echo "Name:      ${{ steps.buildx.outputs.name }}"
-          echo "Driver:    ${{ steps.buildx.outputs.driver }}"
-          echo "Platforms: ${{ steps.buildx.outputs.platforms }}"
-          echo "Nodes:     ${{ steps.buildx.outputs.nodes }}"
+          echo "Name:      ${BUILDER_NAME}"
+          echo "Driver:    ${BUILDER_DRIVER}"
+          echo "Platforms: ${BUILDER_PLATFORMS}"
+          echo "Nodes:     ${BUILDER_NODES}"
       - run: echo "ghcr.io/${GITHUB_REPOSITORY}:sha-${GITHUB_SHA}" | tr '[:upper:]' '[:lower:]'
       - name: Login to GitHub Container Registry
         run: |
@@ -94,9 +101,11 @@ jobs:
             --username "${GITHUB_ACTOR}" \
             --password-stdin
       - name: Push version tag to GHCR
+        env:
+          OCI_VERSION: ${{ matrix.version }}
         run: |
           printf "FROM %s" $(echo "ghcr.io/${GITHUB_REPOSITORY}:sha-${GITHUB_SHA}" | tr '[:upper:]' '[:lower:]') >> Dockerfile.tag
-          docker buildx build --platform=linux/arm64,linux/amd64 --output=type=registry --no-cache --label org.opencontainers.image.revision=${GITHUB_SHA} --label org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY} -f Dockerfile.tag -t $(echo "ghcr.io/${GITHUB_REPOSITORY}:${{ matrix.version }}" | tr '[:upper:]' '[:lower:]') .
+          docker buildx build --platform=linux/arm64,linux/amd64 --output=type=registry --no-cache --label org.opencontainers.image.revision=${GITHUB_SHA} --label org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY} -f Dockerfile.tag -t $(echo "ghcr.io/${GITHUB_REPOSITORY}:${OCI_VERSION}" | tr '[:upper:]' '[:lower:]') .
   create-release-docker:
     name: Craft Release
     if: ${{ inputs.reTagOCIImage == true }}

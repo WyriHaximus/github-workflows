@@ -28,9 +28,12 @@ jobs:
     steps:
       - name: Lowercase image name
         id: lowercase
+        env:
+          OCI_FROM: ${{ inputs.from }}
+          OCI_TO: ${{ inputs.to }}
         run: |
-          echo "from=$(echo "${{ inputs.from }}" | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
-          echo "to=$(echo "${{ inputs.to }}" | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+          echo "from=$(echo "${OCI_FROM}" | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+          echo "to=$(echo "${OCI_TO}" | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -60,15 +63,22 @@ jobs:
         with:
           platforms: ${{ inputs.ociPlatforms != '' && inputs.ociPlatforms || steps.platform.outputs.platform_csv }}
       - name: Inspect builder
+        env:
+          BUILDER_NAME: ${{ steps.buildx.outputs.name }}
+          BUILDER_DRIVER: ${{ steps.buildx.outputs.driver }}
+          BUILDER_PLATFORMS: ${{ steps.buildx.outputs.platforms }}
+          BUILDER_NODES: ${{ steps.buildx.outputs.nodes }}
         run: |
-          echo "Name:      ${{ steps.buildx.outputs.name }}"
-          echo "Driver:    ${{ steps.buildx.outputs.driver }}"
-          echo "Platforms: ${{ steps.buildx.outputs.platforms }}"
-          echo "Nodes:     ${{ steps.buildx.outputs.nodes }}"
+          echo "Name:      ${BUILDER_NAME}"
+          echo "Driver:    ${BUILDER_DRIVER}"
+          echo "Platforms: ${BUILDER_PLATFORMS}"
+          echo "Nodes:     ${BUILDER_NODES}"
       - name: Prepare Dockerfile
+        env:
+          OCI_FROM: ${{ steps.lowercase.outputs.from }}
         run: |
-          echo "${{ steps.lowercase.outputs.from }}"
-          echo "FROM ${{ steps.lowercase.outputs.from }}" >> Dockerfile.tag
+          echo "${OCI_FROM}"
+          echo "FROM ${OCI_FROM}" >> Dockerfile.tag
           cat Dockerfile.tag
       - name: Pull, retag, and push image
         uses: nick-invision/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
