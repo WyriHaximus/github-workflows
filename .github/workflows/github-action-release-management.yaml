@@ -56,6 +56,26 @@ on:
         default: false
         required: false
         type: boolean
+      grafanaUrlVariable:
+        description: The variable name that holds the Grafana URL to send release annotations to, the annotation is skipped when it's empty
+        default: "GRAFANA_URL"
+        required: false
+        type: string
+      grafanaAnnotationTokenSecret:
+        description: The secret name that holds the Grafana service account token used to create release annotations
+        default: "GRAFANA_ANNOTATION_TOKEN"
+        required: false
+        type: string
+      grafanaAnnotationTagsVariable:
+        description: The variable name that holds additional newline separated tags for the release annotation, such as the label dashboards filter on
+        default: "GRAFANA_ANNOTATION_TAGS"
+        required: false
+        type: string
+      grafanaAnnotationTags:
+        description: Additional newline separated tags for the release annotation
+        default: ""
+        required: false
+        type: string
 jobs:
   required-labels:
     name: Required Labels
@@ -90,3 +110,26 @@ jobs:
       reTagOCIImage: ${{ inputs.reTagOCIImage }}
       preReleaseScript: ${{ inputs.preReleaseScript }}
       mustCreateCommit: ${{ inputs.mustCreateCommit }}
+  grafana-annotation:
+    name: Grafana Release Annotation
+    needs:
+      - create-release
+    if: ${{ !cancelled() && github.event_name == 'milestone' && contains(fromJSON('["closed"]'), github.event.action) && vars[inputs.grafanaUrlVariable] != '' }}
+    uses: $/.github/workflows/grafana-annotation.yaml
+    permissions: {}
+    secrets:
+      grafanaToken: ${{ secrets[inputs.grafanaAnnotationTokenSecret] }}
+    with:
+      grafanaUrl: ${{ vars[inputs.grafanaUrlVariable] }}
+      text: >-
+        ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'Failed to release' || 'Released' }}
+        <a href="${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ inputs.milestone }}" target="_blank">${{ github.repository }} ${{ inputs.milestone }}</a>
+        (<a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}" target="_blank">workflow run</a>)
+      tags: |
+        release
+        ${{ github.event.repository.name }}
+        repository:${{ github.repository }}
+        type:github-action
+        ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failed' || 'succeeded' }}
+        ${{ vars[inputs.grafanaAnnotationTagsVariable] }}
+        ${{ inputs.grafanaAnnotationTags }}

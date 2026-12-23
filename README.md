@@ -89,6 +89,7 @@ releasing new versions and all the information and bits required for that. This 
 * Creating a GitHub release
 * Generating a changelog
 * Push static content to a CDN
+* [Grafana release annotations](#grafana-release-annotations)
 
 It should be triggered for the following events:
 
@@ -361,6 +362,43 @@ terraformVars: |
   kubernetes_namespace     = "$HOME_KUBE_NAMESPACE"
 ```
 
+### Grafana release annotations
+
+When a milestone is closed, release management adds an annotation to Grafana, failed releases included. Projects get
+it right after the deploy, packages and GitHub Actions once the release is created. It's a single point in time, so
+dashboards get a marker where the release went live.
+
+It's turned on by setting a repository variable and a secret:
+
+* The `GRAFANA_URL` variable: the Grafana base URL, for example `https://example.grafana.net`
+* The `GRAFANA_ANNOTATION_TOKEN` secret: a service account token that can create organization annotations, which is
+  `annotations:create` on `annotations:type:organization`
+
+Without the variable the job is skipped, and without the secret it only prints a notice. The URL is a variable because
+GitHub doesn't allow secrets in a job's `if`, so this is what lets repositories without Grafana skip the job.
+`grafanaUrlVariable` and `grafanaAnnotationTokenSecret` read them from other names. When Grafana doesn't take the
+annotation the job warns, it never fails the release.
+
+The annotation links to the GitHub release and the workflow run, and gets these tags:
+
+* `release`
+* The repository name, for example `github-workflows`
+* `repository:<owner>/<name>`
+* `type:<type>`, with the `type` input for projects, `type:package` for packages, and `type:github-action` for GitHub
+  Actions
+* `succeeded`, or `failed` when a job it waited on failed or timed out
+* Each line of the `GRAFANA_ANNOTATION_TAGS` repository variable (`grafanaAnnotationTagsVariable` changes its name),
+  and of the `grafanaAnnotationTags` input
+
+To show releases on a dashboard, add an annotation query on the `-- Grafana --` data source that filters by tags. Use
+the dashboard variable that holds the application as the tag, for example `$application`, and turn on `Match any`.
+Every selected value becomes its own tag. A custom all value on that variable, such as `.+`, is sent as a literal tag
+when All is selected and matches nothing, so leave it empty.
+
+A release only shows when one of its tags equals a selected value of that variable. When the repository name isn't
+that value, for example `example.com` while the dashboard lists `example-com`, put the value in the
+`GRAFANA_ANNOTATION_TAGS` repository variable or the `grafanaAnnotationTags` input.
+
 ## Usage
 
 Workflow connection diagrams are generated automatically from reusable workflow `uses:` references when running `make generate`.
@@ -511,12 +549,13 @@ flowchart TB
   package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_helm_exec["helm-exec.yaml"]
   package_release_management_package_release_management["package-release-management.yaml"] --> package_release_management_craft_release["craft-release.yaml"]
   package_release_management_package_release_management["package-release-management.yaml"] --> package_release_management_diff["diff.yaml"]
+  package_release_management_package_release_management["package-release-management.yaml"] --> package_release_management_grafana_annotation["grafana-annotation.yaml"]
   package_release_management_package_release_management["package-release-management.yaml"] --> package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"]
   package_release_management_package_release_management["package-release-management.yaml"] --> package_release_management_required_labels["required-labels.yaml"]
   package_release_management_package_release_management["package-release-management.yaml"] --> package_release_management_zizmor["zizmor.yaml"]
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_set_milestone_on_pr["set-milestone-on-pr.yaml"]
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_supported_threading_matrix["supported-threading-matrix.yaml"]
-  linkStyle 32,33,34,35,36,37,38,39,40,41,42,43 stroke:#22c55e,stroke-width:2px
+  linkStyle 32,33,34,35,36,37,38,39,40,41,42,43,44 stroke:#22c55e,stroke-width:2px
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31 stroke:#2563eb,stroke-width:2px
   click package_release_management_a0 "https://github.com/WyriHaximus/github-action-composer.lock-diff/releases/tag/v3.0.0" _blank
   click package_release_management_a1 "https://github.com/WyriHaximus/github-action-jwage-changelog-generator/releases/tag/v1.5.0" _blank
@@ -538,6 +577,7 @@ flowchart TB
   click package_release_management_composer_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/composer-diff.yaml" _blank
   click package_release_management_craft_release "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/craft-release.yaml" _blank
   click package_release_management_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/diff.yaml" _blank
+  click package_release_management_grafana_annotation "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/grafana-annotation.yaml" _blank
   click package_release_management_helm_dependencies "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/helm-dependencies.yaml" _blank
   click package_release_management_helm_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/helm-diff.yaml" _blank
   click package_release_management_helm_exec "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/helm-exec.yaml" _blank
@@ -560,6 +600,10 @@ flowchart TB
 | disableRequiredLabels | boolean | Disable failing PR&#039;s when certain labels are missing |  |
 | disableSetMilestone | boolean | Disable the setting of milestones |  |
 | disableZizmor | boolean | Disable running zizmor, both on pull requests and the code scanning upload when a milestone is closed |  |
+| grafanaAnnotationTags | string | Additional newline separated tags for the release annotation |  |
+| grafanaAnnotationTagsVariable | string | The variable name that holds additional newline separated tags for the release annotation, such as the label dashboards filter on | GRAFANA_ANNOTATION_TAGS |
+| grafanaAnnotationTokenSecret | string | The secret name that holds the Grafana service account token used to create release annotations | GRAFANA_ANNOTATION_TOKEN |
+| grafanaUrlVariable | string | The variable name that holds the Grafana URL to send release annotations to, the annotation is skipped when it&#039;s empty | GRAFANA_URL |
 | initialTag | string | The tag to fallback to when no previous tag could be found. | 1.0.0 |
 | labels | string | The labels to for the sections of the changelog | Bug 🐞,Configuration ⚙,Dependencies 📦,Deprecations 👋,Enhancement ✨,Feature 🏗,Security 🕵️‍♀️ |
 | milestone | string | The milestone to tag |  |
@@ -830,6 +874,7 @@ flowchart TB
   project_release_management_project_craft_release_static["project-craft-release-static.yaml"] --> project_release_management_s3_upload["s3-upload.yaml"]
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_craft_release["craft-release.yaml"]
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_diff["diff.yaml"]
+  project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_grafana_annotation["grafana-annotation.yaml"]
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_project_craft_release_cdn["project-craft-release-cdn.yaml"]
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_project_craft_release_kubernetes["project-craft-release-kubernetes.yaml"]
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_project_craft_release_serverless["project-craft-release-serverless.yaml"]
@@ -838,7 +883,7 @@ flowchart TB
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_required_labels["required-labels.yaml"]
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_zizmor["zizmor.yaml"]
   project_release_management_project_set_milestone_on_pr["project-set-milestone-on-pr.yaml"] --> project_release_management_set_milestone_on_pr["set-milestone-on-pr.yaml"]
-  linkStyle 47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72 stroke:#22c55e,stroke-width:2px
+  linkStyle 47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73 stroke:#22c55e,stroke-width:2px
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46 stroke:#2563eb,stroke-width:2px
   click project_release_management_a0 "https://github.com/WyriHaximus/github-action-composer.lock-diff/releases/tag/v3.0.0" _blank
   click project_release_management_a1 "https://github.com/WyriHaximus/github-action-jwage-changelog-generator/releases/tag/v1.5.0" _blank
@@ -868,6 +913,7 @@ flowchart TB
   click project_release_management_composer_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/composer-diff.yaml" _blank
   click project_release_management_craft_release "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/craft-release.yaml" _blank
   click project_release_management_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/diff.yaml" _blank
+  click project_release_management_grafana_annotation "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/grafana-annotation.yaml" _blank
   click project_release_management_helm_dependencies "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/helm-dependencies.yaml" _blank
   click project_release_management_helm_deploy "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/helm-deploy.yaml" _blank
   click project_release_management_helm_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/helm-diff.yaml" _blank
@@ -917,6 +963,10 @@ flowchart TB
 | disableRequiredLabels | boolean | Disable failing PR&#039;s when certain labels are missing |  |
 | disableSetMilestone | boolean | Disable the setting of milestones |  |
 | disableZizmor | boolean | Disable running zizmor, both on pull requests and the code scanning upload when a milestone is closed |  |
+| grafanaAnnotationTags | string | Additional newline separated tags for the release annotation |  |
+| grafanaAnnotationTagsVariable | string | The variable name that holds additional newline separated tags for the release annotation, such as the application label dashboards filter on | GRAFANA_ANNOTATION_TAGS |
+| grafanaAnnotationTokenSecret | string | The secret name that holds the Grafana service account token used to create release annotations | GRAFANA_ANNOTATION_TOKEN |
+| grafanaUrlVariable | string | The variable name that holds the Grafana URL to send release annotations to, the annotation is skipped when it&#039;s empty | GRAFANA_URL |
 | helmAdditionalArguments | string | The directory to run this workflow in |  |
 | helmDirectory | string | The directory to run this workflow in |  |
 | helmReleaseName | string | The name of the helm release |  |
@@ -1102,7 +1152,7 @@ OCI merges; scheduled cleanup catches everything else.
 
 - [X] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
 - [ ] Run Helm deploy when the Terraform apply or OCI retag jobs are skipped, instead of skipping it too
-- [ ] Send an annotation to Grafana when a project release is deployed, so releases show up on dashboards
+- [X] Send an annotation to Grafana when a project release is deployed, so releases show up on dashboards
 
 ### v1.3
 
