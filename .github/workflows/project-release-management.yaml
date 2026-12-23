@@ -225,6 +225,26 @@ on:
         default: "CI_ARTIFACTS_S3_ENDPOINT"
         required: false
         type: string
+      grafanaUrlSecret:
+        description: The secret name that holds the Grafana URL to send release annotations to
+        default: "GRAFANA_URL"
+        required: false
+        type: string
+      grafanaAnnotationTokenSecret:
+        description: The secret name that holds the Grafana service account token used to create release annotations
+        default: "GRAFANA_ANNOTATION_TOKEN"
+        required: false
+        type: string
+      grafanaAnnotationTagsVariable:
+        description: The variable name that holds additional newline separated tags for the release annotation, such as the application label dashboards filter on
+        default: "GRAFANA_ANNOTATION_TAGS"
+        required: false
+        type: string
+      grafanaAnnotationTags:
+        description: Additional newline separated tags for the release annotation
+        default: ""
+        required: false
+        type: string
 jobs:
   required-labels:
     name: Required Labels
@@ -280,7 +300,7 @@ jobs:
     with:
       runsOn: ${{ inputs.runsOnChaos }}
       milestone: ${{ inputs.milestone }}
-      description: ${{ inputs.description }}workingDirectory
+      description: ${{ inputs.description }}
       branch: ${{ inputs.branch }}
       labels: ${{ inputs.labels }}
       preReleaseScript: ${{ inputs.preReleaseScript }}
@@ -386,3 +406,33 @@ jobs:
       ciArtifactsAwsSecretAccessKeySecret: ${{ inputs.ciArtifactsAwsSecretAccessKeySecret }}
       ciArtifactsAwsRegionSecret: ${{ inputs.ciArtifactsAwsRegionSecret }}
       ciArtifactsAwsEndpointUrlSecret: ${{ inputs.ciArtifactsAwsEndpointUrlSecret }}
+  grafana-annotation:
+    name: Grafana Release Annotation
+    needs:
+      - create-release
+      - deploy-release-kubernetes
+      - deploy-release-cdn
+      - deploy-release-serverless
+      - deploy-release-static
+    # Runs after whichever deploy ran, so the marker lands when the release went live, failed releases included. A job
+    # that times out ends up cancelled without cancelling the run, so cancelled counts as failed too
+    if: ${{ !cancelled() && github.event_name == 'milestone' && contains(fromJSON('["closed"]'), github.event.action) }}
+    uses: $/.github/workflows/grafana-annotation.yaml
+    permissions: {}
+    secrets:
+      grafanaUrl: ${{ secrets[inputs.grafanaUrlSecret] }}
+      grafanaToken: ${{ secrets[inputs.grafanaAnnotationTokenSecret] }}
+    with:
+      runsOn: ${{ inputs.runsOnChaos }}
+      text: >-
+        ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'Failed to release' || 'Released' }}
+        <a href="${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ inputs.milestone }}" target="_blank">${{ github.repository }} ${{ inputs.milestone }}</a>
+        (<a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}" target="_blank">workflow run</a>)
+      tags: |
+        release
+        ${{ github.event.repository.name }}
+        repository:${{ github.repository }}
+        type:${{ inputs.type }}
+        ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failed' || 'succeeded' }}
+        ${{ vars[inputs.grafanaAnnotationTagsVariable] }}
+        ${{ inputs.grafanaAnnotationTags }}

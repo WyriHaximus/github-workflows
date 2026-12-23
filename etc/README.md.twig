@@ -88,6 +88,7 @@ releasing new versions and all the information and bits required for that. This 
 * Creating a GitHub release
 * Generating a changelog
 * Push static content to a CDN
+* [Grafana release annotations](#grafana-release-annotations)
 
 It should be triggered for the following events:
 
@@ -317,6 +318,39 @@ terraformVars: |
   kubernetes_context       = "$HOME_KUBE_CONTEXT"
   kubernetes_namespace     = "$HOME_KUBE_NAMESPACE"
 ```
+
+### Grafana release annotations
+
+When a milestone is closed, project release management adds an annotation to Grafana right after the deploy, failed
+releases included. It's a single point in time, so dashboards get a marker where the release went live.
+
+It's turned on by setting two secrets:
+
+* `GRAFANA_URL`: the Grafana base URL, for example `https://example.grafana.net`
+* `GRAFANA_ANNOTATION_TOKEN`: a service account token that can create organization annotations, which is
+  `annotations:create` on `annotations:type:organization`
+
+Without them the job only prints a notice. `grafanaUrlSecret` and `grafanaAnnotationTokenSecret` read them from
+other secret names. When Grafana doesn't take the annotation the job warns, it never fails the release.
+
+The annotation links to the GitHub release and the workflow run, and gets these tags:
+
+* `release`
+* The repository name, for example `github-workflows`
+* `repository:<owner>/<name>`
+* `type:<type>`, with the `type` input
+* `succeeded`, or `failed` when a job it waited on failed or timed out
+* Each line of the `GRAFANA_ANNOTATION_TAGS` repository variable (`grafanaAnnotationTagsVariable` changes its name),
+  and of the `grafanaAnnotationTags` input
+
+To show releases on a dashboard, add an annotation query on the `-- Grafana --` data source that filters by tags. Use
+the dashboard variable that holds the application as the tag, for example `$application`, and turn on `Match any`.
+Every selected value becomes its own tag. A custom all value on that variable, such as `.+`, is sent as a literal tag
+when All is selected and matches nothing, so leave it empty.
+
+A release only shows when one of its tags equals a selected value of that variable. When the repository name isn't
+that value, for example `example.com` while the dashboard lists `example-com`, put the value in the
+`GRAFANA_ANNOTATION_TAGS` repository variable or the `grafanaAnnotationTags` input.
 
 ## Usage
 

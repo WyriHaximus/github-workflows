@@ -1,0 +1,67 @@
+name: Grafana Annotation
+on:
+  workflow_call:
+    inputs:
+      runsOn:
+        description: Define on which runner this workflow should run
+        default: "ubuntu-latest"
+        required: false
+        type: string
+      text:
+        description: The annotation text, may contain HTML links
+        required: true
+        type: string
+      tags:
+        description: Newline separated list of tags to add to the annotation
+        default: ""
+        required: false
+        type: string
+    secrets:
+      grafanaUrl:
+        description: Grafana base URL, for example https://example.grafana.net
+        required: false
+      grafanaToken:
+        description: Grafana service account token allowed to create organization annotations
+        required: false
+permissions: {}
+jobs:
+  annotate:
+    name: Create Grafana Annotation
+    runs-on: ${{ inputs.runsOn }}
+    permissions: {}
+    steps:
+      - name: Create Grafana annotation
+        env:
+          GRAFANA_URL: ${{ secrets.grafanaUrl }}
+          GRAFANA_TOKEN: ${{ secrets.grafanaToken }}
+          ANNOTATION_TEXT: ${{ inputs.text }}
+          ANNOTATION_TAGS: ${{ inputs.tags }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GRAFANA_URL}" ] || [ -z "${GRAFANA_TOKEN}" ]; then
+            echo "::notice::The Grafana URL or token is empty, so no annotation is created"
+            exit 0
+          fi
+
+          # A time without a timeEnd makes a single point annotation, at the moment this step runs
+          payload="$(jq -n \
+            --arg text "${ANNOTATION_TEXT}" \
+            --arg tags "${ANNOTATION_TAGS}" \
+            --argjson time "$(date +%s%3N)" \
+            '{time: $time, text: $text, tags: ($tags | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0)) | unique)}')"
+          echo "${payload}" | jq .
+
+          # Grafana not taking the annotation shouldn't fail whatever called this, so it only warns
+          if ! response="$(curl -sS --fail-with-body --retry 3 --max-time 30 \
+            -X POST "${GRAFANA_URL%/}/api/annotations" \
+            -H "Authorization: Bearer ${GRAFANA_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data "${payload}")"; then
+            response="${response:-no response}"
+            echo "::warning::Creating the Grafana annotation failed: ${response//$'\n'/ }"
+            exit 0
+          fi
+
+          id="$(echo "${response}" | jq -r '.id // empty' 2>/dev/null || true)"
+          echo "Created Grafana annotation ${id:-without an id in the response}"
