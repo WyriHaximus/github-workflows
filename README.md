@@ -447,7 +447,7 @@ flowchart TB
   package_release_management_helm_exec["helm-exec.yaml"] --> package_release_management_a11("WyriHaximus/github-action-helm3@v4.0.2")
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a12("WyriHaximus/github-action-composer-php-versions-in-range@v2.2.0")
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.1.0")
-  package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a13("WyriHaximus/github-action-next-semvers@v1.2.1")
+  package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a13("WyriHaximus/github-action-next-semvers@v1.3.0")
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a2("actions/checkout@v7.0.1")
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a14("dcarbone/install-jq-action@v4.0.1")
   package_release_management_required_labels["required-labels.yaml"] --> package_release_management_a15("mheap/github-action-required-labels@v5.6.0")
@@ -475,7 +475,7 @@ flowchart TB
   click package_release_management_a10 "https://github.com/marocchino/sticky-pull-request-comment/releases/tag/v4.0.2" _blank
   click package_release_management_a11 "https://github.com/WyriHaximus/github-action-helm3/releases/tag/v4.0.2" _blank
   click package_release_management_a12 "https://github.com/WyriHaximus/github-action-composer-php-versions-in-range/releases/tag/v2.2.0" _blank
-  click package_release_management_a13 "https://github.com/WyriHaximus/github-action-next-semvers/releases/tag/v1.2.1" _blank
+  click package_release_management_a13 "https://github.com/WyriHaximus/github-action-next-semvers/releases/tag/v1.3.0" _blank
   click package_release_management_a14 "https://github.com/dcarbone/install-jq-action/releases/tag/v4.0.1" _blank
   click package_release_management_a15 "https://github.com/mheap/github-action-required-labels/releases/tag/v5.6.0" _blank
   click package_release_management_a16 "https://github.com/WyriHaximus/github-action-create-milestone/releases/tag/v1.3.0" _blank
