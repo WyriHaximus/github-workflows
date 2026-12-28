@@ -43,6 +43,11 @@ on:
         default: 0
         required: false
         type: number
+      ghcrCleanupMinUntaggedAgeHours:
+        description: Leave untagged package versions younger than this many hours, so an image that is still being pushed keeps its parts
+        default: 24
+        required: false
+        type: number
       ghcrCleanupKeepNTagged:
         description: Keep N newest tagged versions outside the exclude pattern (133 newest sha-* tags by default)
         default: 133
@@ -117,6 +122,7 @@ jobs:
       ghcrCleanupOwner: ${{ inputs.ghcrCleanupOwner }}
       ghcrCleanupPackageName: ${{ inputs.ghcrCleanupPackageName }}
       ghcrCleanupMinUntaggedVersionsToKeep: ${{ inputs.ghcrCleanupMinUntaggedVersionsToKeep }}
+      ghcrCleanupMinUntaggedAgeHours: ${{ inputs.ghcrCleanupMinUntaggedAgeHours }}
       ghcrCleanupKeepNTagged: ${{ inputs.ghcrCleanupKeepNTagged }}
       ghcrCleanupExcludeTagPattern: ${{ inputs.ghcrCleanupExcludeTagPattern }}
       ghcrCleanupDisableTaggedCleanup: ${{ inputs.ghcrCleanupDisableTaggedCleanup }}

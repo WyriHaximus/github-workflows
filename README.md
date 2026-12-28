@@ -935,8 +935,13 @@ flowchart TB
 
 
 GHCR cleanup runs on every push to the configured branches (alongside CI), on the nightly schedule,
-and on manual dispatch. It prunes older package versions and keeps the newest `sha-*` tags, so it
-is safe to run in parallel with image builds.
+and on manual dispatch, one run at a time per package in each repository. It prunes older package versions and keeps the
+newest `sha-*` tags. Before it deletes anything, it reads the manifest of every tagged version from the
+registry: an untagged version that a tag still points at, such as one platform of a multi-platform image
+or its attestation, stays, and so does a tagged version that a tag which stays points at. When a page of
+versions or a manifest cannot be read, it deletes nothing. Untagged versions younger than
+`ghcrCleanupMinUntaggedAgeHours`, 24 by default, stay as well, so it is safe to run in parallel with image
+builds.
 
 When Conductor is enabled on `repository_dispatch`, the caller workflow needs `contents: read`
 in addition to any other permissions.
@@ -949,14 +954,16 @@ GHCR cleanup tag pattern rules:
 | `r*` | `r1`, `r42` | Never deleted |
 | `v*` | `v1`, `v2.0.0` | Never deleted |
 | `*.*.*` | `1.2.3`, `4.5.6abc`, `7.8.9-abc.apha-13-betazoid` | Never deleted |
-| _(untagged)_ | — | Delete all |
+| Any other tag | `latest`, `main`, `pr-12` | Counts toward the 133 most recent, together with `sha-*` |
+| _(untagged)_ | — | Delete once no tagged image points at it and it is older than `ghcrCleanupMinUntaggedAgeHours` |
 
 The default exclude regex is `^(r[0-9]+|v[0-9]+(\.[0-9]+)*|[0-9]+\.[0-9]+\.[0-9]+.*)$`. Override
 `ghcrCleanupExcludeTagPattern`, `ghcrCleanupKeepNTagged`, or set `ghcrCleanupDisableTaggedCleanup: true`
 for untagged-only cleanup. Set `ghcrCleanupPackageName` when the GHCR package name differs from the
 repository name. Each cleanup phase deletes up to 100 package versions per run via the GitHub Packages
-REST API (curl), using the org or user endpoint as appropriate. Self-hosted runners do not need the
-GitHub CLI installed.
+REST API (curl), using the org or user endpoint as appropriate. A version GitHub refuses to delete is
+skipped with a warning, together with everything it points at, and fails the cleanup job. Self-hosted
+runners need bash 4.4 or later, curl, and jq 1.6 or later, but not the GitHub CLI.
 
 The repository running the workflow must have **Admin** access to the GHCR package under **Package
 settings → Manage Actions access**, unless cleanup uses the same PAT as image pushes. When CI pushes
@@ -987,6 +994,7 @@ OCI merges; scheduled cleanup catches everything else.
 | ghcrCleanupExcludeTagPattern | string | Regex for tagged versions to never delete (r*, v*, and semver *.*.* patterns) | ^(r[0-9]+|v[0-9]+(\.[0-9]+)*|[0-9]+\.[0-9]+\.[0-9]+.*)$ |
 | ghcrCleanupKeepNTagged | number | Keep N newest tagged versions outside the exclude pattern (133 newest sha-* tags by default) | 133 |
 | ghcrCleanupMaxBatches | number | Deprecated; ignored. Kept for backward compatibility with consumers that still pass this input | 1 |
+| ghcrCleanupMinUntaggedAgeHours | number | Leave untagged package versions younger than this many hours, so an image that is still being pushed keeps its parts | 24 |
 | ghcrCleanupMinUntaggedVersionsToKeep | number | Number of untagged package versions to retain | 0 |
 | ghcrCleanupOwner | string | GHCR package owner; defaults to the lowercased repository owner when empty |  |
 | ghcrCleanupPackageName | string | GHCR package name; defaults to the lowercased repository name when empty |  |

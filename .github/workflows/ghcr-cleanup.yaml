@@ -23,6 +23,11 @@ on:
         default: 0
         required: false
         type: number
+      ghcrCleanupMinUntaggedAgeHours:
+        description: Leave untagged package versions younger than this many hours, so an image that is still being pushed keeps its parts
+        default: 24
+        required: false
+        type: number
       ghcrCleanupKeepNTagged:
         description: Keep N newest tagged versions outside the exclude pattern (133 newest sha-* tags by default)
         default: 133
@@ -53,18 +58,18 @@ jobs:
     outputs:
       package-exists: ${{ steps.verify.outputs.exists }}
       owner-api-prefix: ${{ steps.verify.outputs.owner-api-prefix }}
+      owner: ${{ steps.package.outputs.owner }}
+      package-name: ${{ steps.package.outputs.package-name }}
     steps:
       - name: Resolve GHCR package owner and name
         id: package
+        env:
+          GHCR_CLEANUP_OWNER: ${{ inputs.ghcrCleanupOwner }}
+          GHCR_CLEANUP_PACKAGE: ${{ inputs.ghcrCleanupPackageName }}
         run: |
-          owner="${{ inputs.ghcrCleanupOwner }}"
-          if [ -z "$owner" ]; then
-            owner=$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')
-          fi
-          package="${{ inputs.ghcrCleanupPackageName }}"
-          if [ -z "$package" ]; then
-            package=$(echo "${GITHUB_REPOSITORY}" | cut -d/ -f2 | tr '[:upper:]' '[:lower:]')
-          fi
+          # The registry only knows lowercase names, whatever case the inputs come in
+          owner=$(echo "${GHCR_CLEANUP_OWNER:-${GITHUB_REPOSITORY_OWNER}}" | tr '[:upper:]' '[:lower:]')
+          package=$(echo "${GHCR_CLEANUP_PACKAGE:-${GITHUB_REPOSITORY#*/}}" | tr '[:upper:]' '[:lower:]')
           if [ -z "$owner" ] || [ -z "$package" ]; then
             echo "Failed to resolve GHCR package (owner='$owner', package='$package')" >&2
             exit 1
@@ -87,7 +92,7 @@ jobs:
           fi
 
           ghcr_api_status() {
-            curl -sSL -o /dev/null -w '%{http_code}' \
+            curl -sSL --max-time 60 -o /dev/null -w '%{http_code}' \
               -H "Authorization: Bearer ${GH_TOKEN}" \
               -H "Accept: application/vnd.github+json" \
               -H "X-GitHub-Api-Version: 2022-11-28" \
@@ -98,7 +103,8 @@ jobs:
           owner_api_prefix=""
           for kind in orgs users; do
             prefix="${kind}/${GHCR_OWNER}"
-            path="/${prefix}/packages/container/${GHCR_PACKAGE}/versions?per_page=1"
+            # The API wants a / in a package name as %2F, the registry as a plain /
+            path="/${prefix}/packages/container/${GHCR_PACKAGE//\//%2F}/versions?per_page=1"
             status="$(ghcr_api_status "$path")"
             echo "Package probe ${path}: HTTP ${status}"
             if [ "$status" = "200" ]; then
@@ -117,162 +123,175 @@ jobs:
           echo "exists=$exists" >> "$GITHUB_OUTPUT"
           echo "owner-api-prefix=$owner_api_prefix" >> "$GITHUB_OUTPUT"
 
-  cleanup-untagged:
-    name: Clean up untagged
+  cleanup:
+    name: Clean up
     needs: setup
     if: needs.setup.outputs.package-exists == 'true'
     runs-on: ${{ inputs.runsOn }}
     permissions:
       packages: write
+    # It runs on every push as well as nightly; two runs at once would delete what the other is still reading
+    concurrency:
+      group: ghcr-cleanup-${{ needs.setup.outputs.owner }}-${{ needs.setup.outputs.package-name }}
+      cancel-in-progress: false
+    timeout-minutes: 30
     continue-on-error: true
     steps:
-      - name: Delete untagged package versions
+      - name: Delete package versions
         env:
           GH_TOKEN: ${{ secrets.token }}
           OWNER_API_PREFIX: ${{ needs.setup.outputs.owner-api-prefix }}
-          GHCR_CLEANUP_PACKAGE: ${{ inputs.ghcrCleanupPackageName }}
-          MIN_VERSIONS_TO_KEEP: ${{ inputs.ghcrCleanupMinUntaggedVersionsToKeep }}
+          GHCR_OWNER: ${{ needs.setup.outputs.owner }}
+          GHCR_PACKAGE: ${{ needs.setup.outputs.package-name }}
+          KEEP_N_TAGGED: ${{ inputs.ghcrCleanupKeepNTagged }}
+          EXCLUDE_TAG_PATTERN: ${{ inputs.ghcrCleanupExcludeTagPattern }}
+          DISABLE_TAGGED_CLEANUP: ${{ inputs.ghcrCleanupDisableTaggedCleanup }}
+          MIN_UNTAGGED_TO_KEEP: ${{ inputs.ghcrCleanupMinUntaggedVersionsToKeep }}
+          MIN_UNTAGGED_AGE_HOURS: ${{ inputs.ghcrCleanupMinUntaggedAgeHours }}
         run: |
           set -euo pipefail
+          # Without it a failing request inside $(...) would drop versions from the list instead of stopping the job
+          shopt -s inherit_errexit
 
-          package="$GHCR_CLEANUP_PACKAGE"
-          if [ -z "$package" ]; then
-            package=$(echo "${GITHUB_REPOSITORY}" | cut -d/ -f2 | tr '[:upper:]' '[:lower:]')
-          fi
-
-          ghcr_api() {
-            curl -fsSL \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              "${GITHUB_API_URL:-https://api.github.com}$1"
-          }
-
-          ghcr_delete() {
-            curl -fsSL -X DELETE \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              "${GITHUB_API_URL:-https://api.github.com}$1"
-          }
-
-          fetch_package_versions() {
-            local prefix="$1"
-            local package_name="$2"
-            local page=1
-            local all='[]'
-            while true; do
-              local response
-              response="$(ghcr_api "/${prefix}/packages/container/${package_name}/versions?per_page=100&page=${page}")"
-              local count
-              count="$(printf '%s' "$response" | jq 'length')"
-              all="$(jq -s 'add' <<< "$all" <<< "$response")"
-              if [ "$count" -lt 100 ]; then
-                break
-              fi
-              page=$((page + 1))
-            done
-            printf '%s' "$all"
-          }
-
-          versions="$(fetch_package_versions "$OWNER_API_PREFIX" "$package")"
-          ids="$(printf '%s' "$versions" | jq --argjson keep "$MIN_VERSIONS_TO_KEEP" '
-            [.[] | select((.metadata.container.tags // []) | length == 0)]
-            | sort_by(.created_at)
-            | if length <= $keep then [] else .[0:(length - $keep)] end
-            | .[:100]
-            | map(.id)
-          ')"
-
-          count="$(printf '%s' "$ids" | jq 'length')"
-          echo "Deleting ${count} untagged package version(s)"
-
-          if [ "$count" -eq 0 ]; then
-            exit 0
-          fi
-
-          printf '%s' "$ids" | jq -r '.[]' | while read -r id; do
-            ghcr_delete "/${OWNER_API_PREFIX}/packages/container/${package}/versions/${id}"
-            echo "Deleted untagged version ${id}"
-          done
-
-  cleanup-tagged:
-    name: Clean up tagged
-    needs: setup
-    if: needs.setup.outputs.package-exists == 'true' && inputs.ghcrCleanupDisableTaggedCleanup == false
-    runs-on: ${{ inputs.runsOn }}
-    permissions:
-      packages: write
-    continue-on-error: true
-    steps:
-      - name: Delete tagged package versions
-        env:
-          GH_TOKEN: ${{ secrets.token }}
-          OWNER_API_PREFIX: ${{ needs.setup.outputs.owner-api-prefix }}
-          GHCR_CLEANUP_PACKAGE: ${{ inputs.ghcrCleanupPackageName }}
-          MIN_VERSIONS_TO_KEEP: ${{ inputs.ghcrCleanupKeepNTagged }}
-          IGNORE_PATTERN: ${{ inputs.ghcrCleanupExcludeTagPattern }}
-        run: |
-          set -euo pipefail
-
-          package="$GHCR_CLEANUP_PACKAGE"
-          if [ -z "$package" ]; then
-            package=$(echo "${GITHUB_REPOSITORY}" | cut -d/ -f2 | tr '[:upper:]' '[:lower:]')
-          fi
+          api="${GITHUB_API_URL:-https://api.github.com}/${OWNER_API_PREFIX}/packages/container/${GHCR_PACKAGE//\//%2F}/versions"
+          registry="https://ghcr.io/v2/${GHCR_OWNER}/${GHCR_PACKAGE}"
+          work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/ghcr-cleanup.XXXXXX")"
+          trap 'rm -rf "$work"' EXIT
 
           ghcr_api() {
-            curl -fsSL \
+            curl -fsSL --max-time 60 \
               -H "Authorization: Bearer ${GH_TOKEN}" \
               -H "Accept: application/vnd.github+json" \
               -H "X-GitHub-Api-Version: 2022-11-28" \
-              "${GITHUB_API_URL:-https://api.github.com}$1"
+              "$@"
           }
 
-          ghcr_delete() {
-            curl -fsSL -X DELETE \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              "${GITHUB_API_URL:-https://api.github.com}$1"
-          }
-
-          fetch_package_versions() {
-            local prefix="$1"
-            local package_name="$2"
-            local page=1
-            local all='[]'
-            while true; do
-              local response
-              response="$(ghcr_api "/${prefix}/packages/container/${package_name}/versions?per_page=100&page=${page}")"
-              local count
-              count="$(printf '%s' "$response" | jq 'length')"
-              all="$(jq -s 'add' <<< "$all" <<< "$response")"
-              if [ "$count" -lt 100 ]; then
-                break
-              fi
-              page=$((page + 1))
-            done
-            printf '%s' "$all"
-          }
-
-          versions="$(fetch_package_versions "$OWNER_API_PREFIX" "$package")"
-          ids="$(printf '%s' "$versions" | jq --argjson keep "$MIN_VERSIONS_TO_KEEP" --arg pattern "$IGNORE_PATTERN" '
-            [.[] | select((.metadata.container.tags // []) | length > 0)]
-            | map(select([.metadata.container.tags[] | test($pattern)] | any | not))
-            | sort_by(.created_at)
-            | if length <= $keep then [] else .[0:(length - $keep)] end
-            | .[:100]
-            | map(.id)
-          ')"
-
-          count="$(printf '%s' "$ids" | jq 'length')"
-          echo "Deleting ${count} tagged package version(s)"
-
-          if [ "$count" -eq 0 ]; then
-            exit 0
-          fi
-
-          printf '%s' "$ids" | jq -r '.[]' | while read -r id; do
-            ghcr_delete "/${OWNER_API_PREFIX}/packages/container/${package}/versions/${id}"
-            echo "Deleted tagged version ${id}"
+          # Every version, a page of 100 at a time. A version pushed while paging shifts one onto the next page, hence the
+          # unique_by; a page that is not a list stops the job, and so does a full page that adds nothing new
+          echo '[]' > "$work/versions.json"
+          page=1
+          while true; do
+            ghcr_api "${api}?per_page=100&page=${page}" > "$work/page.json"
+            before="$(jq 'length' "$work/versions.json")"
+            jq -s --arg page "$page" 'if (.[1] | type) == "array" then .[0] + .[1] | unique_by(.id) else error("page \($page) is not a list of versions") end' "$work/versions.json" "$work/page.json" > "$work/merged.json"
+            mv "$work/merged.json" "$work/versions.json"
+            count="$(jq 'length' "$work/page.json")"
+            if [ "$count" -lt 100 ]; then
+              break
+            fi
+            if [ "$(jq 'length' "$work/versions.json")" -eq "$before" ]; then
+              echo "::error::Page ${page} only lists versions already seen; stopping before deleting anything" >&2
+              exit 1
+            fi
+            page=$((page + 1))
           done
+
+          # A tagged image index lists its platform images and attestations by digest. Those have no tag of their own and
+          # the Packages API does not know an index points at them, so the registry tells which versions each tag needs:
+          # every tag's manifest, and every index those point at in turn
+          registry_token="$(curl -fsSL --max-time 60 -u "${GITHUB_ACTOR}:${GH_TOKEN}" "https://ghcr.io/token?service=ghcr.io&scope=repository:${GHCR_OWNER}/${GHCR_PACKAGE}:pull" | jq -er '.token')"
+          queue="$(jq -r '.[] | select((.metadata.container.tags // []) | length > 0) | .name' "$work/versions.json")"
+          seen=" "
+          : > "$work/parts.jsonl"
+          while [ -n "${queue// /}" ]; do
+            next=""
+            for digest in $queue; do
+              case "$seen" in *" ${digest} "*) continue ;; esac
+              seen="${seen}${digest} "
+              curl -fsSL --max-time 60 \
+                -H "Authorization: Bearer ${registry_token}" \
+                -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+                "${registry}/manifests/${digest}" > "$work/manifest.json"
+              # Slurping makes an empty body an error too, which jq -e does not on every jq version
+              jq -sc --arg digest "$digest" '
+                if length == 1 and (.[0] | type) == "object" and .[0].schemaVersion == 2 then {
+                  digest: $digest,
+                  parts: [.[0].manifests[]?.digest],
+                  indexes: [.[0].manifests[]? | select(.mediaType == "application/vnd.oci.image.index.v1+json" or .mediaType == "application/vnd.docker.distribution.manifest.list.v2+json") | .digest]
+                } else error("\($digest) is not a manifest") end
+              ' "$work/manifest.json" > "$work/entry.json"
+              cat "$work/entry.json" >> "$work/parts.jsonl"
+              next="${next} $(jq -r '.indexes[]' "$work/entry.json")"
+            done
+            queue="$next"
+          done
+
+          # One plan from one list, so the tagged and untagged deletions cannot disagree. A tag past the newest
+          # $keepTagged whose tags the pattern does not protect goes, unless a tag that stays needs it; an untagged
+          # version goes once it is old enough and no tag that stays needs it. A tag needs everything it points at,
+          # and everything that points at in turn.
+          jq -n \
+            --slurpfile versions "$work/versions.json" \
+            --slurpfile parts "$work/parts.jsonl" \
+            --argjson keepTagged "$KEEP_N_TAGGED" \
+            --arg pattern "$EXCLUDE_TAG_PATTERN" \
+            --argjson disableTagged "$DISABLE_TAGGED_CLEANUP" \
+            --argjson keepUntagged "$MIN_UNTAGGED_TO_KEEP" \
+            --argjson hours "$MIN_UNTAGGED_AGE_HOURS" '
+            def lookup: map({(.): true}) | add // {};
+            $versions[0] as $all
+            | ($parts | map({(.digest): .parts}) | add // {}) as $partsOf
+            | def needs($roots): {seen: $roots, todo: $roots}
+                | until(.todo == []; ([.todo[] | $partsOf[.][]?] | unique) as $found | .todo = ($found - .seen) | .seen += .todo)
+                | .seen;
+            [$all[] | select((.metadata.container.tags // []) | length > 0)] as $tagged
+            | if ([$tagged[].name] - ($partsOf | keys)) != [] then error("not every tagged manifest was read") else . end
+            | (if $disableTagged then [] else
+                $tagged
+                | map(select([.metadata.container.tags[] | test($pattern)] | any | not))
+                | sort_by(.created_at)
+                | if length <= $keepTagged then [] else .[0:(length - $keepTagged)] end
+                | .[:100]
+              end) as $candidates
+            | ($candidates | map(.id) | map(tostring) | lookup) as $isCandidate
+            | (needs([$tagged[] | select($isCandidate[.id | tostring] | not) | .name]) | lookup) as $neededByKept
+            | [$candidates[] | select($neededByKept[.name] | not)] as $tagsToDelete
+            | ($tagsToDelete | map(.id) | map(tostring) | lookup) as $isDeleted
+            | (needs([$tagged[] | select($isDeleted[.id | tostring] | not) | .name]) | lookup) as $needed
+            | [$all[] | select((.metadata.container.tags // []) | length == 0)] as $untagged
+            | {
+                needed: ([$untagged[] | select($needed[.name])] | length),
+                tagged: [$tagsToDelete[] | {id, parts: needs([.name])}],
+                untagged: (
+                  $untagged
+                  | map(select($needed[.name] | not))
+                  | map(select((.created_at | fromdateiso8601) < (now - $hours * 3600)))
+                  | sort_by(.created_at)
+                  | if length <= $keepUntagged then [] else .[0:(length - $keepUntagged)] end
+                  | .[:100]
+                  | map({id, name})
+                )
+              }' > "$work/plan.json"
+
+          echo "Tags that stay need $(jq '.needed' "$work/plan.json") untagged version(s), which stay too"
+          # Tags first, so their parts never outlive them. A version GitHub will not delete is skipped with a warning,
+          # together with everything it needs, so one stuck version does not stop the cleanup of everything else.
+          failed=0
+          : > "$work/stays.txt"
+          echo "Deleting $(jq '.tagged | length' "$work/plan.json") tagged package version(s)"
+          tags="$(jq -c '.tagged[]' "$work/plan.json")"
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            id="$(jq -r '.id' <<< "$tag")"
+            if ghcr_api -X DELETE "${api}/${id}"; then
+              echo "Deleted tagged version ${id}"
+            else
+              echo "::warning::Could not delete tagged version ${id}; it stays, and so does everything it needs"
+              jq -r '.parts[]' <<< "$tag" >> "$work/stays.txt"
+              failed=1
+            fi
+          done <<< "$tags"
+          untagged="$(jq -r --rawfile stays "$work/stays.txt" '($stays | split("\n") | map(select(. != "")) | map({(.): true}) | add // {}) as $stays | .untagged[] | select($stays[.name] | not) | .id' "$work/plan.json")"
+          echo "Deleting $(wc -w <<< "$untagged") untagged package version(s)"
+          for id in $untagged; do
+            if ghcr_api -X DELETE "${api}/${id}"; then
+              echo "Deleted untagged version ${id}"
+            else
+              echo "::warning::Could not delete untagged version ${id}"
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::Some package versions could not be deleted; see the warnings above"
+            exit 1
+          fi
