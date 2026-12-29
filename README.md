@@ -357,7 +357,7 @@ flowchart TB
   package_ci["ci.yaml"] --> package_a3("ramsey/composer-install@4.0.0")
   package_ci["ci.yaml"] --> package_a4("shivammathur/setup-php@2.41.0")
   package_markdown_check_links["markdown-check-links.yaml"] --> package_a1("actions/checkout@v7.0.1")
-  package_markdown_check_links["markdown-check-links.yaml"] --> package_a5("umbrelladocs/action-linkspector@v1.5.5")
+  package_markdown_check_links["markdown-check-links.yaml"] --> package_a5("umbrelladocs/action-linkspector@v1.6.1")
   package_supported_threading_matrix["supported-threading-matrix.yaml"] --> package_a2("actions/github-script@v9.0.0")
   package_ci["ci.yaml"] --> package_supported_threading_matrix["supported-threading-matrix.yaml"]
   package_package["package.yaml"] --> package_ci["ci.yaml"]
@@ -369,7 +369,7 @@ flowchart TB
   click package_a2 "https://github.com/actions/github-script/releases/tag/v9.0.0" _blank
   click package_a3 "https://github.com/ramsey/composer-install/releases/tag/4.0.0" _blank
   click package_a4 "https://github.com/shivammathur/setup-php/releases/tag/2.41.0" _blank
-  click package_a5 "https://github.com/umbrelladocs/action-linkspector/releases/tag/v1.5.5" _blank
+  click package_a5 "https://github.com/umbrelladocs/action-linkspector/releases/tag/v1.6.1" _blank
   click package_ci "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/ci.yaml" _blank
   click package_markdown_check_links "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/markdown-check-links.yaml" _blank
   click package_package "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/package.yaml" _blank
@@ -601,7 +601,7 @@ flowchart TB
   project_ci["ci.yaml"] --> project_a3("ramsey/composer-install@4.0.0")
   project_ci["ci.yaml"] --> project_a4("shivammathur/setup-php@2.41.0")
   project_markdown_check_links["markdown-check-links.yaml"] --> project_a1("actions/checkout@v7.0.1")
-  project_markdown_check_links["markdown-check-links.yaml"] --> project_a5("umbrelladocs/action-linkspector@v1.5.5")
+  project_markdown_check_links["markdown-check-links.yaml"] --> project_a5("umbrelladocs/action-linkspector@v1.6.1")
   project_oci_build_single["oci-build-single.yaml"] --> project_a1("actions/checkout@v7.0.1")
   project_oci_build_single["oci-build-single.yaml"] --> project_a6("docker/login-action@v4.8.0")
   project_oci_build_single["oci-build-single.yaml"] --> project_a7("docker/setup-buildx-action@v4.4.1")
@@ -628,7 +628,7 @@ flowchart TB
   click project_a2 "https://github.com/actions/github-script/releases/tag/v9.0.0" _blank
   click project_a3 "https://github.com/ramsey/composer-install/releases/tag/4.0.0" _blank
   click project_a4 "https://github.com/shivammathur/setup-php/releases/tag/2.41.0" _blank
-  click project_a5 "https://github.com/umbrelladocs/action-linkspector/releases/tag/v1.5.5" _blank
+  click project_a5 "https://github.com/umbrelladocs/action-linkspector/releases/tag/v1.6.1" _blank
   click project_a6 "https://github.com/docker/login-action/releases/tag/v4.8.0" _blank
   click project_a7 "https://github.com/docker/setup-buildx-action/releases/tag/v4.4.1" _blank
   click project_a8 "https://github.com/docker/setup-qemu-action/releases/tag/v4.4.0" _blank
