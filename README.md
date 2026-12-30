@@ -439,14 +439,14 @@ flowchart TB
   package_release_management_helm_dependencies["helm-dependencies.yaml"] --> package_release_management_a2("actions/checkout@v7.0.1")
   package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a7("$/.github/actions/ci-artifacts-download")
   package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a8("$/.github/actions/ci-artifacts-upload")
-  package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.1.0")
+  package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.2.0")
   package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a2("actions/checkout@v7.0.1")
   package_release_management_helm_diff["helm-diff.yaml"] --> package_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.2")
   package_release_management_helm_exec["helm-exec.yaml"] --> package_release_management_a7("$/.github/actions/ci-artifacts-download")
   package_release_management_helm_exec["helm-exec.yaml"] --> package_release_management_a8("$/.github/actions/ci-artifacts-upload")
   package_release_management_helm_exec["helm-exec.yaml"] --> package_release_management_a11("WyriHaximus/github-action-helm3@v4.0.2")
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a12("WyriHaximus/github-action-composer-php-versions-in-range@v2.2.0")
-  package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.1.0")
+  package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.2.0")
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a13("WyriHaximus/github-action-next-semvers@v1.3.0")
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a2("actions/checkout@v7.0.1")
   package_release_management_package_set_milestone_on_pr["package-set-milestone-on-pr.yaml"] --> package_release_management_a14("dcarbone/install-jq-action@v4.0.1")
@@ -485,7 +485,7 @@ flowchart TB
   click package_release_management_a4 "https://github.com/dawidd6/action-delete-branch/releases/tag/v3.1.0" _blank
   click package_release_management_a5 "https://github.com/haya14busa/action-update-semver/releases/tag/v1.5.1" _blank
   click package_release_management_a6 "https://github.com/softprops/action-gh-release/releases/tag/v3.1.1" _blank
-  click package_release_management_a9 "https://github.com/WyriHaximus/github-action-get-previous-tag/releases/tag/v2.1.0" _blank
+  click package_release_management_a9 "https://github.com/WyriHaximus/github-action-get-previous-tag/releases/tag/v2.2.0" _blank
   click package_release_management_composer_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/composer-diff.yaml" _blank
   click package_release_management_craft_release "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/craft-release.yaml" _blank
   click package_release_management_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/diff.yaml" _blank
@@ -723,7 +723,7 @@ flowchart TB
   project_release_management_helm_deploy["helm-deploy.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a8("$/.github/actions/ci-artifacts-download")
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a7("$/.github/actions/ci-artifacts-upload")
-  project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.1.0")
+  project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.2.0")
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.2")
   project_release_management_helm_exec["helm-exec.yaml"] --> project_release_management_a8("$/.github/actions/ci-artifacts-download")
@@ -742,7 +742,7 @@ flowchart TB
   project_release_management_project_craft_release_serverless["project-craft-release-serverless.yaml"] --> project_release_management_a19("ramsey/composer-install@4.0.0")
   project_release_management_project_craft_release_static["project-craft-release-static.yaml"] --> project_release_management_a7("$/.github/actions/ci-artifacts-upload")
   project_release_management_project_craft_release_static["project-craft-release-static.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
-  project_release_management_project_set_milestone_on_pr["project-set-milestone-on-pr.yaml"] --> project_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.1.0")
+  project_release_management_project_set_milestone_on_pr["project-set-milestone-on-pr.yaml"] --> project_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.2.0")
   project_release_management_project_set_milestone_on_pr["project-set-milestone-on-pr.yaml"] --> project_release_management_a20("WyriHaximus/github-action-next-release-version@v1.1.0")
   project_release_management_project_set_milestone_on_pr["project-set-milestone-on-pr.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
   project_release_management_required_labels["required-labels.yaml"] --> project_release_management_a21("mheap/github-action-required-labels@v5.6.0")
@@ -804,7 +804,7 @@ flowchart TB
   click project_release_management_a4 "https://github.com/dawidd6/action-delete-branch/releases/tag/v3.1.0" _blank
   click project_release_management_a5 "https://github.com/haya14busa/action-update-semver/releases/tag/v1.5.1" _blank
   click project_release_management_a6 "https://github.com/softprops/action-gh-release/releases/tag/v3.1.1" _blank
-  click project_release_management_a9 "https://github.com/WyriHaximus/github-action-get-previous-tag/releases/tag/v2.1.0" _blank
+  click project_release_management_a9 "https://github.com/WyriHaximus/github-action-get-previous-tag/releases/tag/v2.2.0" _blank
   click project_release_management_composer_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/composer-diff.yaml" _blank
   click project_release_management_craft_release "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/craft-release.yaml" _blank
   click project_release_management_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/diff.yaml" _blank
