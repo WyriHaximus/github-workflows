@@ -24,3 +24,5 @@ jobs:
       milestone: ${{ github.event.milestone.title }}
       description: ${{ github.event.milestone.description }}
       reTagOCIImage: false
+      # The CI workflow already runs zizmor on pull requests
+      disableZizmor: true

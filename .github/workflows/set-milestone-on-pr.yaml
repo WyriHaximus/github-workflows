@@ -30,10 +30,11 @@ jobs:
         env:
           GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
       - run: |
-          printf "number=%s" $(printenv MILESTONES | jq '.[]  | select(.title == "${{ inputs.version }}") | .number') >> $GITHUB_OUTPUT
+          printf "number=%s" $(printenv MILESTONES | jq --arg version "${MILESTONE_VERSION}" '.[]  | select(.title == $version) | .number') >> $GITHUB_OUTPUT
         id: querymilestone
         shell: bash
         env:
+          MILESTONE_VERSION: ${{ inputs.version }}
           MILESTONES: ${{ steps.milestones.outputs.milestones }}
       - name: Create Milestone
         if: steps.querymilestone.outputs.number == ''

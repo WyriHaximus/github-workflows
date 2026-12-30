@@ -70,12 +70,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Run commands
-        run: ${{ inputs.commands }}
+        # commands is a script by contract, it's meant to be run as code
+        run: ${{ inputs.commands }} # zizmor: ignore[template-injection]
         working-directory: ${{ inputs.workingDirectory }}
       - name: Archive build output
-        run: tar -czf "${{ inputs.distBall }}.tar.gz" -C "${{ inputs.commandsOutputPath }}" .
+        run: tar -czf "${DIST_BALL}.tar.gz" -C "${COMMANDS_OUTPUT_PATH}" .
+        env:
+          DIST_BALL: ${{ inputs.distBall }}
+          COMMANDS_OUTPUT_PATH: ${{ inputs.commandsOutputPath }}
         working-directory: ${{ inputs.workingDirectory }}
       - name: Upload build artifact
         uses: $/.github/actions/ci-artifacts-upload

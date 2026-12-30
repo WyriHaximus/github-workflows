@@ -48,9 +48,13 @@ jobs:
     runs-on: ${{ inputs.runsOn }}
     env:
       TF_LOG: ${{ inputs.terraformLogLevel }}
+      # On the job because the steps that need them use `env: ${{ secrets }}`, prefixed so they can't clash with a secret
+      WORKFLOW_TERRAFORM_DIRECTORY: ${{ inputs.terraformDirectory }}
+      WORKFLOW_TERRAFORM_VARS: ${{ inputs.terraformVars }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             !${{ inputs.workingDirectory }}/*
@@ -63,31 +67,35 @@ jobs:
         env:
           HOME_KUBECONFIG: ${{ secrets[inputs.kubeConfigSecret] }}
       - name: Create terraform.tfvars file
+        # terraformVars references secrets as "$SECRET_NAME", eval keeps the heredoc expanding them like it did when
+        # the input was inlined here
         run: |
-          cat >> ${{ inputs.terraformDirectory }}terraform.tfvars <<EOL
-          ${{ inputs.terraformVars }}
-          EOL
-          echo "" >> ${{ inputs.terraformDirectory }}terraform.tfvars
+          eval "cat >> \"\${WORKFLOW_TERRAFORM_DIRECTORY}terraform.tfvars\" <<EOL
+          ${WORKFLOW_TERRAFORM_VARS}
+          EOL"
+          echo "" >> "${WORKFLOW_TERRAFORM_DIRECTORY}terraform.tfvars"
         env: ${{ secrets }}
       - name: Init
-        run: terraform -chdir=${{ inputs.terraformDirectory }} init -backend-config="access_key=$TERRAFORM_STATE_KEY" -backend-config="secret_key=$TERRAFORM_STATE_SECRET" -backend-config="bucket=$TERRAFORM_STATE_BUCKET" -backend-config="region=$TERRAFORM_STATE_REGION"
+        run: terraform -chdir="${WORKFLOW_TERRAFORM_DIRECTORY}" init -backend-config="access_key=$TERRAFORM_STATE_KEY" -backend-config="secret_key=$TERRAFORM_STATE_SECRET" -backend-config="bucket=$TERRAFORM_STATE_BUCKET" -backend-config="region=$TERRAFORM_STATE_REGION"
         id: init
         env: ${{ secrets }}
       - name: Terraform fmt
         id: fmt
-        run: terraform -chdir=${{ inputs.terraformDirectory }} fmt -check
+        run: terraform -chdir="${WORKFLOW_TERRAFORM_DIRECTORY}" fmt -check
         continue-on-error: true
       - name: Terraform Validate
         id: validate
-        run: terraform -chdir=${{ inputs.terraformDirectory }} validate -no-color
+        run: terraform -chdir="${WORKFLOW_TERRAFORM_DIRECTORY}" validate -no-color
       - name: Plan
         id: plan
         run: |
-          terraform -chdir=${{ inputs.terraformDirectory }} plan -no-color -parallelism=${{ inputs.terraformParallelism }} -out=/tmp/plan.tmp
-          terraform -chdir=${{ inputs.terraformDirectory }} show -no-color /tmp/plan.tmp > /tmp/plan.out
+          terraform -chdir="${WORKFLOW_TERRAFORM_DIRECTORY}" plan -no-color -parallelism=${{ inputs.terraformParallelism }} -out=/tmp/plan.tmp
+          terraform -chdir="${WORKFLOW_TERRAFORM_DIRECTORY}" show -no-color /tmp/plan.tmp > /tmp/plan.out
         env: ${{ secrets }}
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         id: planoutput
+        env:
+          VALIDATE_STDOUT: ${{ steps.validate.outputs.stdout }}
         with:
           result-encoding: string
           script: |
@@ -103,7 +111,7 @@ jobs:
             <details><summary>Validation Output</summary>
 
             \`\`\`\n
-            ${{ steps.validate.outputs.stdout }}
+            ${process.env.VALIDATE_STDOUT}
             \`\`\`
 
             </details>

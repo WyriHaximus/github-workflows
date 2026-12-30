@@ -52,6 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             ${{ inputs.ociSparseCheckout }}
@@ -80,10 +81,25 @@ jobs:
         with:
           platforms: ${{ inputs.ociPlatforms != '' && inputs.ociPlatforms || steps.platform.outputs.platform_csv }}
       - name: Inspect builder
+        env:
+          BUILDER_NAME: ${{ steps.buildx.outputs.name }}
+          BUILDER_DRIVER: ${{ steps.buildx.outputs.driver }}
+          BUILDER_PLATFORMS: ${{ steps.buildx.outputs.platforms }}
+          BUILDER_NODES: ${{ steps.buildx.outputs.nodes }}
         run: |
-          echo "Name:      ${{ steps.buildx.outputs.name }}"
-          echo "Driver:    ${{ steps.buildx.outputs.driver }}"
-          echo "Platforms: ${{ steps.buildx.outputs.platforms }}"
-          echo "Nodes:     ${{ steps.buildx.outputs.nodes }}"
+          echo "Name:      ${BUILDER_NAME}"
+          echo "Driver:    ${BUILDER_DRIVER}"
+          echo "Platforms: ${BUILDER_PLATFORMS}"
+          echo "Nodes:     ${BUILDER_NODES}"
       - name: Build, and push image
-        run: docker buildx build --label org.opencontainers.image.revision=${{ github.sha }} --label org.opencontainers.image.source=https://github.com/${{ github.repository }} --platform=${{ inputs.ociPlatforms != '' && inputs.ociPlatforms || steps.platform.outputs.platform_csv }} --output=type=registry -f ${{ inputs.dockerfile }} -t ${{ inputs.ociRegistry }}/${{ inputs.tag }} . ${{ inputs.dockerBuildTarget != '' && format('--target={0}', inputs.dockerBuildTarget) || ''}} ${{ inputs.dockerBuildExtraArguments }}
+        env:
+          OCI_PLATFORMS: ${{ inputs.ociPlatforms != '' && inputs.ociPlatforms || steps.platform.outputs.platform_csv }}
+          OCI_DOCKERFILE: ${{ inputs.dockerfile }}
+          OCI_REGISTRY: ${{ inputs.ociRegistry }}
+          OCI_TAG: ${{ inputs.tag }}
+          OCI_BUILD_TARGET: ${{ inputs.dockerBuildTarget }}
+          OCI_BUILD_EXTRA_ARGUMENTS: ${{ inputs.dockerBuildExtraArguments }}
+        run: |
+          # Parsed by the shell, just like when the input was expanded into the command, so quoting keeps working
+          eval "extra_arguments=(${OCI_BUILD_EXTRA_ARGUMENTS})"
+          docker buildx build --label "org.opencontainers.image.revision=${GITHUB_SHA}" --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" --platform="${OCI_PLATFORMS}" --output=type=registry -f "${OCI_DOCKERFILE}" -t "${OCI_REGISTRY}/${OCI_TAG}" . ${OCI_BUILD_TARGET:+"--target=${OCI_BUILD_TARGET}"} "${extra_arguments[@]}"

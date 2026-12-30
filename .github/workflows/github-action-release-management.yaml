@@ -36,6 +36,26 @@ on:
         default: true
         required: false
         type: boolean
+      disableZizmor:
+        description: Disable running zizmor, both on pull requests and the code scanning upload when a milestone is closed
+        default: false
+        required: false
+        type: boolean
+      zizmorFailOnFindings:
+        description: Fail when zizmor reports findings, when false findings are only reported (zizmor errors still fail)
+        default: true
+        required: false
+        type: boolean
+      zizmorCodeScanning:
+        description: "Also upload zizmor's findings to GitHub code scanning, on pull requests and when a milestone is closed. The latter needs `security-events: write` in the calling workflow, private repositories also need `contents: read`, `actions: read`, and GitHub Code Security"
+        default: false
+        required: false
+        type: boolean
+      disableRequiredLabels:
+        description: Disable failing PR's when certain labels are missing
+        default: false
+        required: false
+        type: boolean
 jobs:
   required-labels:
     name: Required Labels
@@ -43,6 +63,15 @@ jobs:
     uses: $/.github/workflows/required-labels.yaml
     with:
       requiredLabels: ${{ inputs.labels }}
+  zizmor:
+    name: Zizmor
+    # Milestone closes only upload to code scanning, giving the default branch an analysis
+    if: inputs.disableZizmor == false && ((github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'synchronize' || github.event.action == 'reopened')) || (inputs.zizmorCodeScanning && github.event_name == 'milestone' && github.event.action == 'closed'))
+    uses: $/.github/workflows/zizmor.yaml
+    with:
+      zizmorFailOnFindings: ${{ inputs.zizmorFailOnFindings }}
+      zizmorReport: ${{ github.event_name == 'pull_request' }}
+      zizmorCodeScanning: ${{ inputs.zizmorCodeScanning }}
   create-release:
     name: Craft Release
     if: github.event_name == 'milestone' && contains(fromJSON('["closed"]'), github.event.action)

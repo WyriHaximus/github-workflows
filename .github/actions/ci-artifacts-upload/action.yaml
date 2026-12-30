@@ -59,14 +59,19 @@ runs:
     - name: Upload to S3
       if: inputs.backend == 's3'
       shell: bash
+      env:
+        CI_ARTIFACTS_ENDPOINT_URL: ${{ inputs.awsEndpointUrl }}
+        CI_ARTIFACTS_S3_BUCKET: ${{ inputs.s3Bucket }}
+        CI_ARTIFACTS_S3_KEY_PREFIX: ${{ inputs.s3KeyPrefix }}
+        CI_ARTIFACTS_PATH: ${{ inputs.path }}
       run: |
         set -euo pipefail
         endpoint_args=()
-        if [ -n "${{ inputs.awsEndpointUrl }}" ]; then
-          endpoint_args=(--endpoint-url "${{ inputs.awsEndpointUrl }}")
+        if [ -n "${CI_ARTIFACTS_ENDPOINT_URL}" ]; then
+          endpoint_args=(--endpoint-url "${CI_ARTIFACTS_ENDPOINT_URL}")
         fi
-        if [ -d "${{ inputs.path }}" ]; then
-          aws s3 cp "${{ inputs.path }}" "s3://${{ inputs.s3Bucket }}/${{ inputs.s3KeyPrefix }}/" --recursive "${endpoint_args[@]}"
+        if [ -d "${CI_ARTIFACTS_PATH}" ]; then
+          aws s3 cp "${CI_ARTIFACTS_PATH}" "s3://${CI_ARTIFACTS_S3_BUCKET}/${CI_ARTIFACTS_S3_KEY_PREFIX}/" --recursive "${endpoint_args[@]}"
         else
-          aws s3 cp "${{ inputs.path }}" "s3://${{ inputs.s3Bucket }}/${{ inputs.s3KeyPrefix }}/$(basename "${{ inputs.path }}")" "${endpoint_args[@]}"
+          aws s3 cp "${CI_ARTIFACTS_PATH}" "s3://${CI_ARTIFACTS_S3_BUCKET}/${CI_ARTIFACTS_S3_KEY_PREFIX}/$(basename "${CI_ARTIFACTS_PATH}")" "${endpoint_args[@]}"
         fi
