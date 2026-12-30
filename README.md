@@ -1037,8 +1037,18 @@ OCI merges; scheduled cleanup catches everything else.
 
 - [ ] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
 - [ ] Run Helm deploy when the Terraform apply or OCI retag jobs are skipped, instead of skipping it too
-- [ ] Move set-milestone-on-pr to a multi-arch release of `WyriHaximus/github-action-create-milestone`, so it works on arm64 runners
 - [ ] Send an annotation to Grafana when a project release is deployed, so releases show up on dashboards
+
+### v1.3
+
+- [ ] Set the milestone on PRs from `github-action-release-management.yaml`, like the package and project versions do, so action repos can drop their own `set-milestone-on-pr.yaml`
+- [ ] Add a `github-action.yaml` CI entry point for GitHub Actions, next to `package.yaml` and `project.yaml`, so action repos can drop their own `ci.yml`
+- [ ] Build Docker based actions as a multi-arch (`linux/amd64` and `linux/arm64`) image on GHCR, lint the `Dockerfile` and shell scripts, and only tag `sha-<sha>` and `master` or `pr-<n>` once every check has passed
+- [ ] Check that the action's image can be pulled without credentials, and that `action.yml` points at the image CI publishes
+- [ ] Let each action run its own checks and assertions from the CI entry point, for example from a local composite action in its repository, against the image under test on both amd64 and arm64 runners
+- [ ] Support JavaScript actions as well, running their own checks on a configurable list of runners, including Windows and macOS
+- [ ] Add a `github-action-utils.yaml` entry point that cleans up old `build-*`, `pr-*` and `sha-*` image tags on GHCR, keeping `v*`, `master` and the image of `master`'s head
+- [ ] Move all action repositories over to the new entry points
 
 ## License
 
