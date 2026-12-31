@@ -541,7 +541,7 @@ flowchart TB
   package_release_management_zizmor["zizmor.yaml"] --> package_release_management_a18("$/.github/actions/zizmor-prepare")
   package_release_management_zizmor["zizmor.yaml"] --> package_release_management_a2("actions/checkout@v7.0.1")
   package_release_management_zizmor["zizmor.yaml"] --> package_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.2")
-  package_release_management_zizmor["zizmor.yaml"] --> package_release_management_a19("zizmorcore/zizmor-action@v0.9.2")
+  package_release_management_zizmor["zizmor.yaml"] --> package_release_management_a19("zizmorcore/zizmor-action@v0.10.0")
   package_release_management_diff["diff.yaml"] --> package_release_management_composer_diff["composer-diff.yaml"]
   package_release_management_diff["diff.yaml"] --> package_release_management_helm_diff["helm-diff.yaml"]
   package_release_management_diff["diff.yaml"] --> package_release_management_terraform_diff["terraform-diff.yaml"]
@@ -567,7 +567,7 @@ flowchart TB
   click package_release_management_a15 "https://github.com/mheap/github-action-required-labels/releases/tag/v5.6.0" _blank
   click package_release_management_a16 "https://github.com/WyriHaximus/github-action-create-milestone/releases/tag/v1.3.0" _blank
   click package_release_management_a17 "https://github.com/actions/github-script/releases/tag/v9.0.0" _blank
-  click package_release_management_a19 "https://github.com/zizmorcore/zizmor-action/releases/tag/v0.9.2" _blank
+  click package_release_management_a19 "https://github.com/zizmorcore/zizmor-action/releases/tag/v0.10.0" _blank
   click package_release_management_a2 "https://github.com/actions/checkout/releases/tag/v7.0.1" _blank
   click package_release_management_a3 "https://github.com/ad-m/github-push-action/releases/tag/v1.3.0" _blank
   click package_release_management_a4 "https://github.com/dawidd6/action-delete-branch/releases/tag/v3.1.0" _blank
@@ -855,7 +855,7 @@ flowchart TB
   project_release_management_zizmor["zizmor.yaml"] --> project_release_management_a26("$/.github/actions/zizmor-prepare")
   project_release_management_zizmor["zizmor.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
   project_release_management_zizmor["zizmor.yaml"] --> project_release_management_a10("marocchino/sticky-pull-request-comment@v4.0.2")
-  project_release_management_zizmor["zizmor.yaml"] --> project_release_management_a27("zizmorcore/zizmor-action@v0.9.2")
+  project_release_management_zizmor["zizmor.yaml"] --> project_release_management_a27("zizmorcore/zizmor-action@v0.10.0")
   project_release_management_diff["diff.yaml"] --> project_release_management_composer_diff["composer-diff.yaml"]
   project_release_management_diff["diff.yaml"] --> project_release_management_helm_diff["helm-diff.yaml"]
   project_release_management_diff["diff.yaml"] --> project_release_management_terraform_diff["terraform-diff.yaml"]
@@ -904,7 +904,7 @@ flowchart TB
   click project_release_management_a23 "https://github.com/WyriHaximus/github-action-create-milestone/releases/tag/v1.3.0" _blank
   click project_release_management_a24 "https://github.com/dcarbone/install-jq-action/releases/tag/v4.0.1" _blank
   click project_release_management_a25 "https://github.com/actions/github-script/releases/tag/v9.0.0" _blank
-  click project_release_management_a27 "https://github.com/zizmorcore/zizmor-action/releases/tag/v0.9.2" _blank
+  click project_release_management_a27 "https://github.com/zizmorcore/zizmor-action/releases/tag/v0.10.0" _blank
   click project_release_management_a3 "https://github.com/ad-m/github-push-action/releases/tag/v1.3.0" _blank
   click project_release_management_a4 "https://github.com/dawidd6/action-delete-branch/releases/tag/v3.1.0" _blank
   click project_release_management_a5 "https://github.com/haya14busa/action-update-semver/releases/tag/v1.5.1" _blank
