@@ -43,7 +43,7 @@ jobs:
         uses: $/.github/actions/zizmor-prepare
       # The plain output is the complete report: a code snippet, an explanation, and a docs link for every finding
       - name: Run zizmor
-        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        uses: zizmorcore/zizmor-action@1e39f8d373aa54ec2f761ee0c382a90848d21b38 # v0.10.0
         continue-on-error: true
         with:
           advanced-security: false
@@ -111,7 +111,7 @@ jobs:
       # Inline annotations on the PR's diff, GitHub shows at most 10 warnings and 10 errors per step
       - name: Annotate findings
         if: steps.report.outputs.status == 'findings'
-        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        uses: zizmorcore/zizmor-action@1e39f8d373aa54ec2f761ee0c382a90848d21b38 # v0.10.0
         continue-on-error: true
         with:
           advanced-security: false
@@ -165,7 +165,7 @@ jobs:
       # SARIF output exits 0 with findings, the code scanning check reports them
       - name: Upload findings to code scanning
         id: upload
-        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        uses: zizmorcore/zizmor-action@1e39f8d373aa54ec2f761ee0c382a90848d21b38 # v0.10.0
         with:
           advanced-security: true
           config: ${{ steps.prepare.outputs.config }}
