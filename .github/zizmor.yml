@@ -14,7 +14,7 @@ rules:
       - ci.yaml
       - diff.yaml
       - github-action-release-management.yaml
-      - helm-deploy.yaml
+      - helm-build.yaml
       - helm-diff.yaml
       - package-craft-release.yaml
       - package-release-management.yaml

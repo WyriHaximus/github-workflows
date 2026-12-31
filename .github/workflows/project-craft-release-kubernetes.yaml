@@ -137,24 +137,43 @@ jobs:
       from: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
       to: ghcr.io/${{ github.repository }}:${{ inputs.version }}
       ociPushSecretSecret: ${{ inputs.ociPushSecretSecret }}
-  helm-deploy:
-    name: Helm Deploy
-    needs:
-      - terraform-apply
-      - image-retag
-    uses: $/.github/workflows/helm-deploy.yaml
+  helm-build:
+    name: Helm Build
+    if: inputs.helmDirectory != ''
+    uses: $/.github/workflows/helm-build.yaml
     secrets: inherit
     with:
       runsOnChaos: ${{ inputs.runsOnChaos }}
       runsOnOrder: ${{ inputs.runsOnOrder }}
       version: ${{ inputs.version }}
+      helmDirectory: ${{ inputs.helmDirectory }}
+      helmSparseCheckout: ${{ inputs.helmSparseCheckout }}
+      helmUpdateAppVersion: ${{ inputs.helmUpdateAppVersion }}
+      artifactBackend: ${{ inputs.artifactBackend }}
+      artifactRetentionDays: ${{ inputs.artifactRetentionDays }}
+      ciArtifactsS3BucketSecret: ${{ inputs.ciArtifactsS3BucketSecret }}
+      ciArtifactsAwsAccessKeyIDSecret: ${{ inputs.ciArtifactsAwsAccessKeyIDSecret }}
+      ciArtifactsAwsSecretAccessKeySecret: ${{ inputs.ciArtifactsAwsSecretAccessKeySecret }}
+      ciArtifactsAwsRegionSecret: ${{ inputs.ciArtifactsAwsRegionSecret }}
+      ciArtifactsAwsEndpointUrlSecret: ${{ inputs.ciArtifactsAwsEndpointUrlSecret }}
+  helm-deploy:
+    name: Helm Deploy
+    needs:
+      - terraform-apply
+      - image-retag
+      - helm-build
+    if: ${{ !cancelled() && needs.helm-build.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    uses: $/.github/workflows/helm-deploy.yaml
+    secrets: inherit
+    with:
+      runsOnOrder: ${{ inputs.runsOnOrder }}
+      version: ${{ inputs.version }}
       helmReleaseName: ${{ inputs.helmReleaseName }}
       helmReleaseValueName: ${{ inputs.helmReleaseValueName }}
       helmDirectory: ${{ inputs.helmDirectory }}
-      helmSparseCheckout: ${{ inputs.helmSparseCheckout }}
       helmAdditionalArguments: ${{ inputs.helmAdditionalArguments }}
-      helmUpdateAppVersion: ${{ inputs.helmUpdateAppVersion }}
       kubeConfigSecret: ${{ inputs.kubeConfigSecret }}
+      repositories: ${{ needs.helm-build.outputs.repositories }}
       artifactBackend: ${{ inputs.artifactBackend }}
       artifactRetentionDays: ${{ inputs.artifactRetentionDays }}
       ciArtifactsS3BucketSecret: ${{ inputs.ciArtifactsS3BucketSecret }}
