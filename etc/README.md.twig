@@ -89,6 +89,7 @@ releasing new versions and all the information and bits required for that. This 
 * Creating a GitHub release
 * Generating a changelog
 * Push static content to a CDN
+* [Grafana release annotations](#grafana-release-annotations)
 
 It should be triggered for the following events:
 
@@ -360,6 +361,43 @@ terraformVars: |
   kubernetes_context       = "$HOME_KUBE_CONTEXT"
   kubernetes_namespace     = "$HOME_KUBE_NAMESPACE"
 ```
+
+### Grafana release annotations
+
+When a milestone is closed, release management adds an annotation to Grafana, failed releases included. Projects get
+it right after the deploy, packages and GitHub Actions once the release is created. It's a single point in time, so
+dashboards get a marker where the release went live.
+
+It's turned on by setting a repository variable and a secret:
+
+* The `GRAFANA_URL` variable: the Grafana base URL, for example `https://example.grafana.net`
+* The `GRAFANA_ANNOTATION_TOKEN` secret: a service account token that can create organization annotations, which is
+  `annotations:create` on `annotations:type:organization`
+
+Without the variable the job is skipped, and without the secret it only prints a notice. The URL is a variable because
+GitHub doesn't allow secrets in a job's `if`, so this is what lets repositories without Grafana skip the job.
+`grafanaUrlVariable` and `grafanaAnnotationTokenSecret` read them from other names. When Grafana doesn't take the
+annotation the job warns, it never fails the release.
+
+The annotation links to the GitHub release and the workflow run, and gets these tags:
+
+* `release`
+* The repository name, for example `github-workflows`
+* `repository:<owner>/<name>`
+* `type:<type>`, with the `type` input for projects, `type:package` for packages, and `type:github-action` for GitHub
+  Actions
+* `succeeded`, or `failed` when a job it waited on failed or timed out
+* Each line of the `GRAFANA_ANNOTATION_TAGS` repository variable (`grafanaAnnotationTagsVariable` changes its name),
+  and of the `grafanaAnnotationTags` input
+
+To show releases on a dashboard, add an annotation query on the `-- Grafana --` data source that filters by tags. Use
+the dashboard variable that holds the application as the tag, for example `$application`, and turn on `Match any`.
+Every selected value becomes its own tag. A custom all value on that variable, such as `.+`, is sent as a literal tag
+when All is selected and matches nothing, so leave it empty.
+
+A release only shows when one of its tags equals a selected value of that variable. When the repository name isn't
+that value, for example `example.com` while the dashboard lists `example-com`, put the value in the
+`GRAFANA_ANNOTATION_TAGS` repository variable or the `grafanaAnnotationTags` input.
 
 ## Usage
 
@@ -667,7 +705,7 @@ OCI merges; scheduled cleanup catches everything else.
 
 - [X] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
 - [ ] Run Helm deploy when the Terraform apply or OCI retag jobs are skipped, instead of skipping it too
-- [ ] Send an annotation to Grafana when a project release is deployed, so releases show up on dashboards
+- [X] Send an annotation to Grafana when a project release is deployed, so releases show up on dashboards
 
 ### v1.3
 
