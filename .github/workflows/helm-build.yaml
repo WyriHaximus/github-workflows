@@ -1,0 +1,135 @@
+name: Helm Build
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version to set as the chart's appVersion when helmUpdateAppVersion is true
+        required: true
+        type: string
+      runsOnChaos:
+        description: Define on which runner to run workflows where order doesn't matter should run
+        default: "ubuntu-latest"
+        required: false
+        type: string
+      runsOnOrder:
+        description: Define on which runner to run workflows where order matters should run
+        default: "ubuntu-latest"
+        required: false
+        type: string
+      workingDirectory:
+        description: The directory to run this workflow in
+        default: ""
+        required: false
+        type: string
+      helmDirectory:
+        description: The directory to run this workflow in
+        default: ""
+        required: true
+        type: string
+      helmSparseCheckout:
+        description: Additional files/patterns for the sparse checkout
+        default: ""
+        required: false
+        type: string
+      helmUpdateAppVersion:
+        description: Update the helm charts appVersion with the passed version
+        default: false
+        required: false
+        type: boolean
+      artifactName:
+        description: The name of the artifact the built chart is uploaded as
+        default: "helm-chart"
+        required: false
+        type: string
+      artifactBackend:
+        default: "github"
+        required: false
+        type: string
+      artifactRetentionDays:
+        default: 1
+        required: false
+        type: number
+      ciArtifactsS3BucketSecret:
+        default: "CI_ARTIFACTS_S3_BUCKET"
+        required: false
+        type: string
+      ciArtifactsAwsAccessKeyIDSecret:
+        default: "CI_ARTIFACTS_AWS_KEY"
+        required: false
+        type: string
+      ciArtifactsAwsSecretAccessKeySecret:
+        default: "CI_ARTIFACTS_AWS_SECRET"
+        required: false
+        type: string
+      ciArtifactsAwsRegionSecret:
+        default: "CI_ARTIFACTS_S3_REGION"
+        required: false
+        type: string
+      ciArtifactsAwsEndpointUrlSecret:
+        default: "CI_ARTIFACTS_S3_ENDPOINT"
+        required: false
+        type: string
+    outputs:
+      repositories:
+        description: JSON list of the Helm repositories the chart depends on, each with a name and url
+        value: ${{ jobs.helm-dependencies.outputs.repositories }}
+jobs:
+  helm-dependencies:
+    uses: $/.github/workflows/helm-dependencies.yaml
+    with:
+      runsOn: ${{ inputs.runsOnChaos }}
+      workingDirectory: ${{ inputs.workingDirectory }}
+      helmDirectory: ${{ inputs.helmDirectory }}
+      helmSparseCheckout: ${{ inputs.helmSparseCheckout }}
+  build-chart:
+    name: Build Chart
+    needs: helm-dependencies
+    runs-on: ${{ inputs.runsOnOrder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            !${{ inputs.workingDirectory }}/*
+            /${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}*
+            ${{ inputs.helmSparseCheckout }}
+      - name: Prep helm chart
+        if: inputs.helmUpdateAppVersion
+        env:
+          HELM_CHART_DIRECTORY: ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}
+          HELM_APP_VERSION: ${{ inputs.version }}
+        run: |
+          mv "${HELM_CHART_DIRECTORY}Chart.yaml" "${HELM_CHART_DIRECTORY}Chart.old.yaml" &&
+          cat "${HELM_CHART_DIRECTORY}Chart.old.yaml" | grep -v appVersion > "${HELM_CHART_DIRECTORY}Chart.yaml" &&
+          rm "${HELM_CHART_DIRECTORY}Chart.old.yaml"
+          echo -e "\r\nappVersion: ${HELM_APP_VERSION}\r\n" >> "${HELM_CHART_DIRECTORY}Chart.yaml" &&
+          cat "${HELM_CHART_DIRECTORY}Chart.yaml"
+      - name: Determine chart artifact path
+        id: chart-artifact
+        env:
+          HELM_CHART_DIRECTORY: ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}
+        run: |
+          chart="${HELM_CHART_DIRECTORY}"
+          chart="${chart%/}"
+          parent="$(dirname "$chart")"
+          if [[ "$parent" == "." ]]; then
+            echo "path=$chart" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=$parent" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload chart artifact
+        uses: $/.github/actions/ci-artifacts-upload
+        with:
+          backend: ${{ inputs.artifactBackend }}
+          artifactName: ${{ inputs.artifactName }}
+          path: ${{ steps.chart-artifact.outputs.path }}
+          retentionDays: ${{ inputs.artifactRetentionDays }}
+          includeHiddenFiles: "true"
+          s3Bucket: ${{ secrets[inputs.ciArtifactsS3BucketSecret] }}
+          s3KeyPrefix: ${{ github.run_id }}/${{ github.run_attempt }}/${{ inputs.artifactName }}
+          awsAccessKeyId: ${{ secrets[inputs.ciArtifactsAwsAccessKeyIDSecret] }}
+          awsSecretAccessKey: ${{ secrets[inputs.ciArtifactsAwsSecretAccessKeySecret] }}
+          awsRegion: ${{ secrets[inputs.ciArtifactsAwsRegionSecret] }}
+          awsEndpointUrl: ${{ secrets[inputs.ciArtifactsAwsEndpointUrlSecret] }}

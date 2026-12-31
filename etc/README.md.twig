@@ -704,8 +704,9 @@ OCI merges; scheduled cleanup catches everything else.
 ### v1.2
 
 - [X] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
-- [ ] Run Helm deploy when the Terraform apply or OCI retag jobs are skipped, instead of skipping it too
 - [X] Send an annotation to Grafana when a project release is deployed, so releases show up on dashboards
+- [X] Build the Helm chart while Terraform and the OCI retag run, so only the Helm deploy itself waits for them, and still deploy when either of them is skipped
+- [ ] Show Helm Diff vs cluster and vs main/master branch
 
 ### v1.3
 

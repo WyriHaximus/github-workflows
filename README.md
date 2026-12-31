@@ -816,9 +816,9 @@ flowchart TB
   project_release_management_craft_release["craft-release.yaml"] --> project_release_management_a4("dawidd6/action-delete-branch@v3.1.0")
   project_release_management_craft_release["craft-release.yaml"] --> project_release_management_a5("haya14busa/action-update-semver@v1.5.1")
   project_release_management_craft_release["craft-release.yaml"] --> project_release_management_a6("softprops/action-gh-release@v3.1.1")
+  project_release_management_helm_build["helm-build.yaml"] --> project_release_management_a7("$/.github/actions/ci-artifacts-upload")
+  project_release_management_helm_build["helm-build.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
   project_release_management_helm_dependencies["helm-dependencies.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
-  project_release_management_helm_deploy["helm-deploy.yaml"] --> project_release_management_a7("$/.github/actions/ci-artifacts-upload")
-  project_release_management_helm_deploy["helm-deploy.yaml"] --> project_release_management_a2("actions/checkout@v7.0.1")
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a8("$/.github/actions/ci-artifacts-download")
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a7("$/.github/actions/ci-artifacts-upload")
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_a9("WyriHaximus/github-action-get-previous-tag@v2.2.0")
@@ -859,7 +859,7 @@ flowchart TB
   project_release_management_diff["diff.yaml"] --> project_release_management_composer_diff["composer-diff.yaml"]
   project_release_management_diff["diff.yaml"] --> project_release_management_helm_diff["helm-diff.yaml"]
   project_release_management_diff["diff.yaml"] --> project_release_management_terraform_diff["terraform-diff.yaml"]
-  project_release_management_helm_deploy["helm-deploy.yaml"] --> project_release_management_helm_dependencies["helm-dependencies.yaml"]
+  project_release_management_helm_build["helm-build.yaml"] --> project_release_management_helm_dependencies["helm-dependencies.yaml"]
   project_release_management_helm_deploy["helm-deploy.yaml"] --> project_release_management_helm_exec["helm-exec.yaml"]
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_helm_dependencies["helm-dependencies.yaml"]
   project_release_management_helm_diff["helm-diff.yaml"] --> project_release_management_helm_exec["helm-exec.yaml"]
@@ -868,6 +868,7 @@ flowchart TB
   project_release_management_project_craft_release_cdn_build["project-craft-release-cdn-build.yaml"] --> project_release_management_project_craft_release_cdn_build_vitepress["project-craft-release-cdn-build-vitepress.yaml"]
   project_release_management_project_craft_release_cdn["project-craft-release-cdn.yaml"] --> project_release_management_project_craft_release_cdn_build["project-craft-release-cdn-build.yaml"]
   project_release_management_project_craft_release_cdn["project-craft-release-cdn.yaml"] --> project_release_management_s3_upload["s3-upload.yaml"]
+  project_release_management_project_craft_release_kubernetes["project-craft-release-kubernetes.yaml"] --> project_release_management_helm_build["helm-build.yaml"]
   project_release_management_project_craft_release_kubernetes["project-craft-release-kubernetes.yaml"] --> project_release_management_helm_deploy["helm-deploy.yaml"]
   project_release_management_project_craft_release_kubernetes["project-craft-release-kubernetes.yaml"] --> project_release_management_oci_retag["oci-retag.yaml"]
   project_release_management_project_craft_release_kubernetes["project-craft-release-kubernetes.yaml"] --> project_release_management_terraform_apply["terraform-apply.yaml"]
@@ -883,7 +884,7 @@ flowchart TB
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_required_labels["required-labels.yaml"]
   project_release_management_project_release_management["project-release-management.yaml"] --> project_release_management_zizmor["zizmor.yaml"]
   project_release_management_project_set_milestone_on_pr["project-set-milestone-on-pr.yaml"] --> project_release_management_set_milestone_on_pr["set-milestone-on-pr.yaml"]
-  linkStyle 47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73 stroke:#22c55e,stroke-width:2px
+  linkStyle 47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74 stroke:#22c55e,stroke-width:2px
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46 stroke:#2563eb,stroke-width:2px
   click project_release_management_a0 "https://github.com/WyriHaximus/github-action-composer.lock-diff/releases/tag/v3.0.0" _blank
   click project_release_management_a1 "https://github.com/WyriHaximus/github-action-jwage-changelog-generator/releases/tag/v1.5.0" _blank
@@ -914,6 +915,7 @@ flowchart TB
   click project_release_management_craft_release "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/craft-release.yaml" _blank
   click project_release_management_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/diff.yaml" _blank
   click project_release_management_grafana_annotation "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/grafana-annotation.yaml" _blank
+  click project_release_management_helm_build "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/helm-build.yaml" _blank
   click project_release_management_helm_dependencies "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/helm-dependencies.yaml" _blank
   click project_release_management_helm_deploy "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/helm-deploy.yaml" _blank
   click project_release_management_helm_diff "https://github.com/WyriHaximus/github-workflows/blob/main/.github/workflows/helm-diff.yaml" _blank
@@ -1151,8 +1153,9 @@ OCI merges; scheduled cleanup catches everything else.
 ### v1.2
 
 - [X] Run [zizmor](https://github.com/zizmorcore/zizmor) on all workflows and actions in CI, and fix its findings
-- [ ] Run Helm deploy when the Terraform apply or OCI retag jobs are skipped, instead of skipping it too
 - [X] Send an annotation to Grafana when a project release is deployed, so releases show up on dashboards
+- [X] Build the Helm chart while Terraform and the OCI retag run, so only the Helm deploy itself waits for them, and still deploy when either of them is skipped
+- [ ] Show Helm Diff vs cluster and vs main/master branch
 
 ### v1.3
 
