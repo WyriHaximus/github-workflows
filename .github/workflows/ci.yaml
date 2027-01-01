@@ -78,7 +78,11 @@ jobs:
       - id: package-name
         working-directory: ${{ inputs.workingDirectory }}
         run: |
-          printf "package-name=[\"%s\"]" $(docker run --rm -v "`pwd`:`pwd`" backplane/jq -r -c '.name' "$(pwd)/composer.json") >> $GITHUB_OUTPUT
+          if ! package_name="$(jq -er '.name | strings | select(. != "")' composer.json)"; then
+            echo "::error::Could not read the package name from composer.json"
+            exit 1
+          fi
+          printf 'package-name=%s\n' "$(jq -cn --arg name "${package_name}" '[$name]')" >> "${GITHUB_OUTPUT}"
   supported-versions-matrix:
     name: Supported Versions Matrix
     runs-on: ${{ inputs.runsOnChaos }}
@@ -311,8 +315,26 @@ jobs:
       - name: Set Up composer.json
         env:
           PACKAGE_NAME: ${{ matrix.package-name }}
+        # The path repository gets a fixed version, so one require works for every event, and its error is the real one
         run: |
-          echo "{\"repositories\": [{\"name\": \"${PACKAGE_NAME}\",\"type\": \"path\",\"url\": \"./checked_out_package\"}],\"minimum-stability\":\"dev\",\"prefer-stable\":true}" > composer.json
+          cat > composer.json <<EOF
+          {
+            "repositories": [
+              {
+                "name": "${PACKAGE_NAME}",
+                "type": "path",
+                "url": "./checked_out_package",
+                "options": {
+                  "versions": {
+                    "${PACKAGE_NAME}": "dev-can-require"
+                  }
+                }
+              }
+            ],
+            "minimum-stability": "dev",
+            "prefer-stable": true
+          }
+          EOF
         working-directory: ${{ inputs.workingDirectory }}
       - name: Require package
         if: needs.supported-versions-matrix.outputs.upcoming != matrix.php
@@ -320,7 +342,7 @@ jobs:
           PACKAGE_NAME: ${{ matrix.package-name }}
         run: |
           composer config --no-plugins "allow-plugins.*/*" true
-          composer require "${PACKAGE_NAME}:dev-${GITHUB_SHA}" --no-progress --ansi --no-interaction --prefer-dist --no-plugins -o -vvv || composer require "${PACKAGE_NAME}:dev-${GITHUB_REF_NAME}" --no-progress --ansi --no-interaction --prefer-dist --no-plugins -o -vvv
+          composer require "${PACKAGE_NAME}:dev-can-require" --no-progress --ansi --no-interaction --prefer-dist --no-plugins -o -vvv
         working-directory: ${{ inputs.workingDirectory }}
   qa:
     name: Run ${{ matrix.check }} on PHP ${{ matrix.php }} (${{ matrix.php-to-thread-or-not-to-thread }}) with ${{ matrix.composer }} dependency preference
