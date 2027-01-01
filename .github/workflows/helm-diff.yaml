@@ -94,6 +94,7 @@ jobs:
     runs-on: ${{ inputs.runsOnOrder }}
     outputs:
       previousTag: ${{ steps.previousgittag.outputs.tag }}
+      hasBase: ${{ steps.base.outputs.exists == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,17 +112,46 @@ jobs:
         uses: "WyriHaximus/github-action-get-previous-tag@07f61395d55b03e973a3efc7478607204fafd243" # v2.2.0
         env:
           GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+      - name: Check out the chart from the base branch
+        if: github.event.pull_request.base.sha != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: helm-diff-base
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            !${{ inputs.workingDirectory }}/*
+            /${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}*
+            ${{ inputs.helmSparseCheckout }}
+      - name: Check the chart exists on the base branch
+        id: base
+        if: github.event.pull_request.base.sha != ''
+        env:
+          HELM_CHART_DIRECTORY: helm-diff-base/${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}
+        run: |
+          if [[ -f "${HELM_CHART_DIRECTORY%/}/Chart.yaml" ]]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Prep helm chart
         if: inputs.helmUpdateAppVersion
         env:
           HELM_CHART_DIRECTORY: ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}
           HELM_APP_VERSION: ${{ steps.previousgittag.outputs.tag }}
+          BASE_EXISTS: ${{ steps.base.outputs.exists }}
         run: |
-          mv "${HELM_CHART_DIRECTORY}Chart.yaml" "${HELM_CHART_DIRECTORY}Chart.old.yaml" &&
-          cat "${HELM_CHART_DIRECTORY}Chart.old.yaml" | grep -v appVersion > "${HELM_CHART_DIRECTORY}Chart.yaml" &&
-          rm "${HELM_CHART_DIRECTORY}Chart.old.yaml"
-          echo -e "\r\nappVersion: ${HELM_APP_VERSION}\r\n" >> "${HELM_CHART_DIRECTORY}Chart.yaml" &&
-          cat "${HELM_CHART_DIRECTORY}Chart.yaml"
+          # Both charts get the same appVersion, so it doesn't show up in the diff against the base branch
+          prep() {
+            mv "${1}Chart.yaml" "${1}Chart.old.yaml" &&
+            cat "${1}Chart.old.yaml" | grep -v appVersion > "${1}Chart.yaml" &&
+            rm "${1}Chart.old.yaml"
+            echo -e "\r\nappVersion: ${HELM_APP_VERSION}\r\n" >> "${1}Chart.yaml" &&
+            cat "${1}Chart.yaml"
+          }
+          prep "${HELM_CHART_DIRECTORY}"
+          if [[ "${BASE_EXISTS}" == "true" ]]; then
+            prep "helm-diff-base/${HELM_CHART_DIRECTORY}"
+          fi
       - name: Determine chart artifact path
         id: chart-artifact
         env:
@@ -145,6 +175,21 @@ jobs:
           includeHiddenFiles: "true"
           s3Bucket: ${{ secrets[inputs.ciArtifactsS3BucketSecret] }}
           s3KeyPrefix: ${{ github.run_id }}/${{ github.run_attempt }}/helm-chart
+          awsAccessKeyId: ${{ secrets[inputs.ciArtifactsAwsAccessKeyIDSecret] }}
+          awsSecretAccessKey: ${{ secrets[inputs.ciArtifactsAwsSecretAccessKeySecret] }}
+          awsRegion: ${{ secrets[inputs.ciArtifactsAwsRegionSecret] }}
+          awsEndpointUrl: ${{ secrets[inputs.ciArtifactsAwsEndpointUrlSecret] }}
+      - name: Upload base branch chart artifact
+        if: steps.base.outputs.exists == 'true'
+        uses: $/.github/actions/ci-artifacts-upload
+        with:
+          backend: ${{ inputs.artifactBackend }}
+          artifactName: helm-chart-base
+          path: helm-diff-base/${{ steps.chart-artifact.outputs.path }}
+          retentionDays: ${{ inputs.artifactRetentionDays }}
+          includeHiddenFiles: "true"
+          s3Bucket: ${{ secrets[inputs.ciArtifactsS3BucketSecret] }}
+          s3KeyPrefix: ${{ github.run_id }}/${{ github.run_attempt }}/helm-chart-base
           awsAccessKeyId: ${{ secrets[inputs.ciArtifactsAwsAccessKeyIDSecret] }}
           awsSecretAccessKey: ${{ secrets[inputs.ciArtifactsAwsSecretAccessKeySecret] }}
           awsRegion: ${{ secrets[inputs.ciArtifactsAwsRegionSecret] }}
@@ -178,9 +223,74 @@ jobs:
         helm plugin list 2>/dev/null | awk 'NR>1 {print $1}' | grep -qx diff || helm plugin install https://github.com/databus23/helm-diff
         mkdir -p helm-exec-results
         helm diff upgrade ${{ inputs.helmReleaseName }} --allow-unreleased ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }} --set ${{ inputs.helmReleaseValueName }}=${{ needs.helm-diff-prepare.outputs.previousTag }} ${{ inputs.helmAdditionalArguments }} > helm-exec-results/output.txt
+        # Rendered for the diff against the base branch. Secrets are hidden before anything is uploaded, like helm diff does.
+        if [ "${{ needs.helm-diff-prepare.outputs.hasBase }}" = "true" ]; then
+          if helm template ${{ inputs.helmReleaseName }} ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }} --set ${{ inputs.helmReleaseValueName }}=${{ needs.helm-diff-prepare.outputs.previousTag }} ${{ inputs.helmAdditionalArguments }} > helm-template.yaml; then
+            awk '
+              function flush(i) {
+                for (i = 0; i < n; i++) if (!secret || lines[i] ~ /^# Source: /) print lines[i]
+                if (secret) print "# Secret, contents hidden"
+                n = 0; secret = 0
+              }
+              /^---/ { flush(); print; next }
+              { lines[n++] = $0 }
+              /^[[:space:]]*(- )?kind:[[:space:]]*"?Secret"?[[:space:]]*$/ { secret = 1 }
+              END { flush() }
+            ' helm-template.yaml > helm-exec-results/rendered.yaml
+          else
+            echo "::warning::helm template failed, so the diff against the base branch is left out"
+          fi
+          rm -f helm-template.yaml
+        fi
+  helm-render-base:
+    name: Render Base Chart
+    needs: [helm-dependencies, helm-diff-prepare]
+    if: needs.helm-diff-prepare.outputs.hasBase == 'true'
+    permissions: {} # helm-exec.yaml never uses the GITHUB_TOKEN
+    uses: $/.github/workflows/helm-exec.yaml
+    secrets: inherit
+    with:
+      runsOn: ${{ inputs.runsOnChaos }}
+      kubeConfigSecret: ${{ inputs.kubeConfigSecret }}
+      artifactName: helm-chart-base
+      chartPath: ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }}
+      resultsArtifactName: helm-exec-results-base
+      validateClusterConnectivity: false
+      artifactBackend: ${{ inputs.artifactBackend }}
+      artifactRetentionDays: ${{ inputs.artifactRetentionDays }}
+      ciArtifactsS3BucketSecret: ${{ inputs.ciArtifactsS3BucketSecret }}
+      ciArtifactsAwsAccessKeyIDSecret: ${{ inputs.ciArtifactsAwsAccessKeyIDSecret }}
+      ciArtifactsAwsSecretAccessKeySecret: ${{ inputs.ciArtifactsAwsSecretAccessKeySecret }}
+      ciArtifactsAwsRegionSecret: ${{ inputs.ciArtifactsAwsRegionSecret }}
+      ciArtifactsAwsEndpointUrlSecret: ${{ inputs.ciArtifactsAwsEndpointUrlSecret }}
+      # Rendered with the same values as this pull request, so the diff only shows what the pull request changes.
+      # A failed render doesn't fail the job: the comment then says the diff against the base branch is left out.
+      exec: |
+        jq -c '.[]' <<< '${{ needs.helm-dependencies.outputs.repositories }}' | while read -r repo; do
+          helm repo add "$(jq -r .name <<< "$repo")" "$(jq -r .url <<< "$repo")"
+        done
+        mkdir -p helm-exec-results
+        if helm dependency build ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }} && helm template ${{ inputs.helmReleaseName }} ${{ inputs.workingDirectory }}${{ inputs.helmDirectory }} --set ${{ inputs.helmReleaseValueName }}=${{ needs.helm-diff-prepare.outputs.previousTag }} ${{ inputs.helmAdditionalArguments }} > helm-template.yaml; then
+          awk '
+            function flush(i) {
+              for (i = 0; i < n; i++) if (!secret || lines[i] ~ /^# Source: /) print lines[i]
+              if (secret) print "# Secret, contents hidden"
+              n = 0; secret = 0
+            }
+            /^---/ { flush(); print; next }
+            { lines[n++] = $0 }
+            /^[[:space:]]*(- )?kind:[[:space:]]*"?Secret"?[[:space:]]*$/ { secret = 1 }
+            END { flush() }
+          ' helm-template.yaml > helm-exec-results/rendered.yaml
+        else
+          echo "::warning::Could not render the chart from the base branch, so the diff against it is left out"
+          echo "helm template failed" > helm-exec-results/render-failed.txt
+        fi
+        rm -f helm-template.yaml
   helm-diff-comment:
     name: Comment on PR
-    needs: helm-diff-exec
+    needs: [helm-diff-prepare, helm-diff-exec, helm-render-base]
+    if: ${{ !cancelled() && needs.helm-diff-exec.result == 'success' }}
     runs-on: ${{ inputs.runsOnChaos }}
     steps:
       - name: Download helm diff results
@@ -195,21 +305,93 @@ jobs:
           awsSecretAccessKey: ${{ secrets[inputs.ciArtifactsAwsSecretAccessKeySecret] }}
           awsRegion: ${{ secrets[inputs.ciArtifactsAwsRegionSecret] }}
           awsEndpointUrl: ${{ secrets[inputs.ciArtifactsAwsEndpointUrlSecret] }}
+      - name: Download base branch render
+        if: needs.helm-render-base.result == 'success'
+        uses: $/.github/actions/ci-artifacts-download
+        with:
+          backend: ${{ inputs.artifactBackend }}
+          artifactName: helm-exec-results-base
+          downloadPath: helm-exec-results-base
+          s3Bucket: ${{ secrets[inputs.ciArtifactsS3BucketSecret] }}
+          s3RunPrefix: ${{ github.run_id }}/${{ github.run_attempt }}/helm-exec-results-base/
+          awsAccessKeyId: ${{ secrets[inputs.ciArtifactsAwsAccessKeyIDSecret] }}
+          awsSecretAccessKey: ${{ secrets[inputs.ciArtifactsAwsSecretAccessKeySecret] }}
+          awsRegion: ${{ secrets[inputs.ciArtifactsAwsRegionSecret] }}
+          awsEndpointUrl: ${{ secrets[inputs.ciArtifactsAwsEndpointUrlSecret] }}
+      - name: Diff against the base branch
+        id: base-diff
+        if: needs.helm-diff-prepare.outputs.hasBase == 'true'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [[ ! -f helm-exec-results/rendered.yaml || ! -f helm-exec-results-base/rendered.yaml ]]; then
+            echo "result=unrendered" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          status=0
+          diff -u --label "${BASE_REF}" --label "this pull request" helm-exec-results-base/rendered.yaml helm-exec-results/rendered.yaml > base.diff || status=$?
+          if [[ "${status}" -gt 1 ]]; then
+            exit "${status}"
+          fi
+          echo "result=compared" >> "$GITHUB_OUTPUT"
+          cat base.diff
       - name: Build comment message
         id: message
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_DIFF: ${{ steps.base-diff.outputs.result }}
         run: |
+          code_block() {
+            echo '```diff'
+            awk 1 "$1"
+            echo '```'
+          }
           delimiter="$(openssl rand -hex 8)"
           {
-            echo "body<<${delimiter}"
-            echo "Helm Diff"
+            echo "cluster<<${delimiter}"
+            echo "Helm Diff against the cluster"
             echo
-            echo '```diff'
-            cat helm-exec-results/output.txt
-            echo '```'
+            if [[ -s helm-exec-results/output.txt ]]; then
+              code_block helm-exec-results/output.txt
+            else
+              echo "No changes compared to what runs in the cluster."
+            fi
+            echo "${delimiter}"
+          } >> "$GITHUB_OUTPUT"
+          # The diff against the base branch gets its own comment, so each diff can use a comment's full size.
+          # When the pull request doesn't change what the chart renders, that comment is removed instead.
+          if [[ "${BASE_DIFF}" == "compared" && ! -s base.diff ]]; then
+            echo "base-action=delete" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "base-action=upsert" >> "$GITHUB_OUTPUT"
+          {
+            echo "base<<${delimiter}"
+            echo "Helm Diff against \`${BASE_REF}\`"
+            echo
+            if [[ "${BASE_DIFF}" == "compared" ]]; then
+              code_block base.diff
+            elif [[ "${BASE_DIFF}" == "unrendered" ]]; then
+              echo "Left out: the chart couldn't be rendered, see the warnings in the Generate Diff and Render Base Chart jobs."
+            else
+              echo "Left out: the chart doesn't exist on \`${BASE_REF}\` yet."
+            fi
             echo "${delimiter}"
           } >> "$GITHUB_OUTPUT"
       - name: 'Upsert comment'
         uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         with:
           header: helm-diff
-          message: ${{ steps.message.outputs.body }}
+          message: ${{ steps.message.outputs.cluster }}
+      - name: 'Upsert comment with the diff against the base branch'
+        if: steps.message.outputs.base-action == 'upsert'
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
+        with:
+          header: helm-diff-base
+          message: ${{ steps.message.outputs.base }}
+      - name: 'Remove the comment with the diff against the base branch'
+        if: steps.message.outputs.base-action == 'delete'
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
+        with:
+          header: helm-diff-base
+          delete: true
