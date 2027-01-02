@@ -72,7 +72,7 @@ jobs:
         id: previoustag
         uses: "WyriHaximus/github-action-get-previous-tag@07f61395d55b03e973a3efc7478607204fafd243" # v2.2.0
         with:
-          fallback: ${{ inputs.initialTag }}
+          fallback: ${{ env.FALLBACK_TAG }}
         env:
           GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
       - name: 'Get next versions'
