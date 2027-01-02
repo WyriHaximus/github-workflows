@@ -341,10 +341,39 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           BASE_DIFF: ${{ steps.base-diff.outputs.result }}
         run: |
+          # PR comments are capped at 65536 characters, so a longer diff is logged in full and cut off between two resources,
+          # or after a whole line when not even the first resource fits. Helm diff starts each resource with a line of its
+          # own. In a diff of rendered charts they start at their ---, but a hunk can also be the next change in the same
+          # resource, so the second argument is the chart to look its line number up in.
           code_block() {
+            local fits=true chart="${2:-/dev/null}"
             echo '```diff'
-            awk 1 "$1"
+            LC_ALL=C awk -v chart="${chart}" '
+              function next_resource() {
+                if (changed) { printf "%s", part; kept += size; part = ""; size = 0; changed = 0 }
+              }
+              FILENAME == chart { if (/^---/) resource++; resources[FNR] = resource; next }
+              /^@@ / {
+                split($3, start, ",")
+                if (resources[start[1] + 0] != resources[line - 1]) next_resource()
+                line = start[1] + 0
+              }
+              /^[ +-]---/ { next_resource() }
+              /^[[:alnum:]]/ { next_resource(); changed = 1 }
+              /^[+-]/ && !/^(---|\+\+\+) / { changed = 1 }
+              /^[ +]/ { line++ }
+              {
+                if (kept + size + length($0) + 1 > 60000) { cut = 1; exit }
+                part = part $0 "\n"; size += length($0) + 1
+              }
+              END { if (!cut || !kept) printf "%s", part; exit cut }
+            ' "${chart}" "$1" || fits=false
             echo '```'
+            if [[ "${fits}" == "false" ]]; then
+              cat "$1" >&2
+              echo
+              echo "This diff is too long for a comment, so it's cut off here. The [workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) has all of it, in the log of this job's Build comment message step."
+            fi
           }
           delimiter="$(openssl rand -hex 8)"
           {
@@ -370,7 +399,7 @@ jobs:
             echo "Helm Diff against \`${BASE_REF}\`"
             echo
             if [[ "${BASE_DIFF}" == "compared" ]]; then
-              code_block base.diff
+              code_block base.diff helm-exec-results/rendered.yaml
             elif [[ "${BASE_DIFF}" == "unrendered" ]]; then
               echo "Left out: the chart couldn't be rendered, see the warnings in the Generate Diff and Render Base Chart jobs."
             else
