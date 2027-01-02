@@ -9,7 +9,7 @@ inputs:
     required: false
     default: ""
   artifactPattern:
-    description: GitHub download-artifact pattern
+    description: GitHub download-artifact pattern, also used for S3 to pick artifacts when s3RunPrefix is a whole run attempt
     required: false
     default: ""
   downloadPath:
@@ -75,6 +75,7 @@ runs:
         CI_ARTIFACTS_S3_RUN_PREFIX: ${{ inputs.s3RunPrefix }}
         CI_ARTIFACTS_S3_SYNC_LAYOUT: ${{ inputs.s3SyncLayout }}
         CI_ARTIFACTS_DOWNLOAD_PATH: ${{ inputs.downloadPath }}
+        CI_ARTIFACTS_PATTERN: ${{ inputs.artifactPattern }}
       run: |
         set -euo pipefail
         endpoint_args=()
@@ -83,27 +84,56 @@ runs:
         fi
         prefix="${CI_ARTIFACTS_S3_RUN_PREFIX}"
         # Re-running failed jobs doesn't re-run the successful jobs that uploaded artifacts in an earlier attempt,
-        # so fall back to the most recent attempt of this run that has them.
+        # so each artifact comes from the most recent attempt of this run that has it.
         current="${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/"
-        if [[ "$prefix" == "$current"* ]]; then
+        sources=()
+        targets=()
+        if [[ "$prefix" == "$current" ]]; then
+          # A whole attempt holds one folder per artifact, and they can come from different attempts: when only the
+          # build for one platform failed, its re-run uploads under the new attempt and the other platforms' stay put.
+          declare -A picked=()
           for (( attempt = GITHUB_RUN_ATTEMPT; attempt >= 1; attempt-- )); do
-            candidate="${GITHUB_RUN_ID}/${attempt}/${prefix#"$current"}"
-            if aws s3 ls "s3://${CI_ARTIFACTS_S3_BUCKET}/${candidate}" "${endpoint_args[@]}" > /dev/null 2>&1; then
-              if [ "$candidate" != "$prefix" ]; then
-                echo "Nothing found under ${prefix}, using artifacts from run attempt ${attempt}"
+            while read -r name; do
+              if [[ -n "${picked[$name]:-}" ]]; then
+                continue
               fi
-              prefix="$candidate"
-              break
-            fi
+              # shellcheck disable=SC2053 # the pattern is a glob on purpose, like download-artifact's pattern
+              if [[ -n "${CI_ARTIFACTS_PATTERN}" && "$name" != ${CI_ARTIFACTS_PATTERN} ]]; then
+                continue
+              fi
+              picked[$name]=1
+              sources+=("${GITHUB_RUN_ID}/${attempt}/${name}/")
+              targets+=("${name}")
+              echo "Using ${name} from run attempt ${attempt}"
+            done < <(aws s3 ls "s3://${CI_ARTIFACTS_S3_BUCKET}/${GITHUB_RUN_ID}/${attempt}/" "${endpoint_args[@]}" 2> /dev/null | awk '$1 == "PRE" { sub(/\/$/, "", $2); print $2 }')
           done
+        else
+          if [[ "$prefix" == "$current"* ]]; then
+            for (( attempt = GITHUB_RUN_ATTEMPT; attempt >= 1; attempt-- )); do
+              candidate="${GITHUB_RUN_ID}/${attempt}/${prefix#"$current"}"
+              if aws s3 ls "s3://${CI_ARTIFACTS_S3_BUCKET}/${candidate}" "${endpoint_args[@]}" > /dev/null 2>&1; then
+                if [ "$candidate" != "$prefix" ]; then
+                  echo "Nothing found under ${prefix}, using artifacts from run attempt ${attempt}"
+                fi
+                prefix="$candidate"
+                break
+              fi
+            done
+          fi
+          sources+=("${prefix}")
+          targets+=("")
         fi
         mkdir -p "${CI_ARTIFACTS_DOWNLOAD_PATH}"
         if [ "${CI_ARTIFACTS_S3_SYNC_LAYOUT}" = "flat" ]; then
           staging="$(mktemp -d)"
-          aws s3 sync "s3://${CI_ARTIFACTS_S3_BUCKET}/${prefix}" "$staging" "${endpoint_args[@]}"
+          for i in "${!sources[@]}"; do
+            aws s3 sync "s3://${CI_ARTIFACTS_S3_BUCKET}/${sources[$i]}" "${staging}/${targets[$i]}" "${endpoint_args[@]}"
+          done
           find "$staging" -name '*.tar' -exec cp -t "${CI_ARTIFACTS_DOWNLOAD_PATH}" {} +
           find "$staging" -name 'tag-push-*.sh' -exec cp -t "${CI_ARTIFACTS_DOWNLOAD_PATH}" {} +
           rm -rf "$staging"
         else
-          aws s3 sync "s3://${CI_ARTIFACTS_S3_BUCKET}/${prefix}" "${CI_ARTIFACTS_DOWNLOAD_PATH}" "${endpoint_args[@]}"
+          for i in "${!sources[@]}"; do
+            aws s3 sync "s3://${CI_ARTIFACTS_S3_BUCKET}/${sources[$i]}" "${CI_ARTIFACTS_DOWNLOAD_PATH}/${targets[$i]}" "${endpoint_args[@]}"
+          done
         fi
